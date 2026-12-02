@@ -66,7 +66,7 @@ function activity(id){return data.activities.find(a=>a.id===id)}
 const options = (chosen) => data.activities.map(a=>`<option value="${a.id}" ${chosen===a.id?'selected':''}>${escapeHtml(a.name)}</option>`).join('');
 function dailyEntries(d=selectedDay,now=Date.now()){
   const midnight=new Date(d+'T00:00:00');const next=new Date(midnight);next.setDate(next.getDate()+1);
-  return data.entries.map(e=>({...e,from:Math.max(e.start,+midnight),to:Math.min(e.end??now,+next)})).filter(e=>e.to>e.from).sort((a,b)=>b.from-a.from);
+  return data.entries.map(e=>({...e,from:Math.max(e.start,+midnight),to:Math.min(e.end??now,+next)})).filter(e=>e.to>e.from || (e.end===null && e.start===e.to && e.start>=+midnight && e.start<+next)).sort((a,b)=>b.from-a.from);
 }
 const total=(rows)=>rows.reduce((s,e)=>s+e.to-e.from,0);
 function sessionMs(now=Date.now()){
@@ -78,7 +78,9 @@ function closeSegment(d,now){
 }
 async function start(id){
   await change(d=>{
-    const now=Date.now();closeSegment(d,now);
+    const now=Date.now();
+    if(d.entries.some(e=>e.end===null && e.activity===id))return;
+    closeSegment(d,now);
     if(!d.timer || d.timer.activity!==id) d.timer={id:uid(),activity:id};
     d.entries.push({id:uid(),session:d.timer.id,activity:id,start:now,end:null,note:''});
   });selected=id;render();
@@ -89,7 +91,7 @@ function tile(a,action,sub){
   return `<button class="tile" style="--accent:${colors[a.kind]||colors.other}" data-action="${action}" data-id="${a.id}"><strong>${escapeHtml(a.name)}</strong><small>${sub}</small></button>`;
 }
 function entriesHtml(rows){
-  return rows.map(e=>`<div class="entry"><div><strong>${escapeHtml(activity(e.activity).name)}</strong><small>${clock(e.from)} – ${e.end===null && selectedDay===day()?'running':clock(e.to)} · ${duration(e.to-e.from)}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>${e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${escapeHtml(activity(e.activity).name)} entry"`):''}</div>`).join('')||'<p class="empty">No time recorded for this day yet.</p>';
+  return rows.map(e=>`<div class="entry"><div><strong>${escapeHtml(activity(e.activity).name)}</strong><small>${clock(e.from)} â€“ ${e.end===null && selectedDay===day()?'running':clock(e.to)} Â· ${duration(e.to-e.from)}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>${e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${escapeHtml(activity(e.activity).name)} entry"`):''}</div>`).join('')||'<p class="empty">No time recorded for this day yet.</p>';
 }
 function diary(){
   const rows=dailyEntries(), running=data.entries.some(e=>e.end===null);
@@ -100,7 +102,7 @@ function diary(){
   ${today?`<section class="timer"><p class="eyebrow">${running?'Timer running':data.timer?'Timer paused':'Activity timer'}</p><div class="row"><div><select aria-label="Timer activity" id="pick">${options(selected)}</select><div class="digits" id="digits">${digits(sessionMs())}</div></div><div class="actions">${btn(running?'pause':'start',running?'Pause':data.timer&&data.timer.activity===selected?'Resume':'Start timer')}${data.timer?btn('finish','Finish'):''}</div></div></section>`:''}
   <div class="metrics">${[['Revision',sumKind('module')],['Breaks',sumKind('break')],['Sleep',sumKind('sleep')]].map(([name,v])=>`<div class="metric"><small>${name}</small><strong>${v}</strong></div>`).join('')}</div>
   <div class="grid"><div><section class="panel"><div class="row"><h2>Timeline</h2>${btn('log','+ Log time')}</div>${entriesHtml(rows)}</section><section class="panel"><div class="row"><h2>Daily reflection</h2>${btn('note',data.notes[selectedDay]?'Edit':'Add note')}</div><p class="note">${escapeHtml(data.notes[selectedDay]||'What did you learn or want to remember?')}</p></section></div>
-  <div><section class="panel"><div class="row"><h2>Activities</h2>${btn('addActivity','+ Add')}</div><div class="tiles">${data.activities.map(a=>tile(a,today?'track':'breakdown',duration(total(rows.filter(e=>e.activity===a.id)))+' recorded')).join('')}</div></section></div></div>`;
+  <div><section class="panel"><div class="row"><h2>Activities</h2>${btn('addActivity','+ Add')}</div><div class="tiles">${data.activities.map(a=>tile(a,today?'track':'breakdown',(today?'Track · ':'')+duration(total(rows.filter(e=>e.activity===a.id))))).join('')}</div></section></div></div>`;
 }
 function modules(){
   const mods=data.activities.filter(a=>a.kind==='module');
@@ -113,7 +115,7 @@ function modulePage(){
   const time=rows.reduce((s,e)=>s+Math.max(0,(e.end??Date.now())-e.start),0);
   return `<div class="top"><div><p class="eyebrow">Module dashboard</p><h1>${escapeHtml(a.name)}</h1></div><div>${btn('rename','Rename')} ${btn('addCard','+ Revision card')}</div></div>
   <div class="metrics">${[['Study time',duration(time)],['Cards due',due.length],['Reviews',cards.reduce((s,c)=>s+c.reviews,0)]].map(([k,v])=>`<div class="metric"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>
-  <div class="grid"><section class="panel"><h2>Card review</h2>${c?`<p class="cardq">${escapeHtml(c.q)}</p>${reveal?`<p class="note">${escapeHtml(c.a)}</p><div class="actions">${btn('again','Again · 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:btn('reveal','Show answer')}`:`<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'Add your first question and answer to begin.'}</p>`}</section>
+  <div class="grid"><section class="panel"><h2>Card review</h2>${c?`<p class="cardq">${escapeHtml(c.q)}</p>${reveal?`<p class="note">${escapeHtml(c.a)}</p><div class="actions">${btn('again','Again Â· 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:btn('reveal','Show answer')}`:`<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'Add your first question and answer to begin.'}</p>`}</section>
   <section class="panel"><h2>Last seven days</h2>${Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-i);const ms=total(dailyEntries(day(d)).filter(e=>e.activity===a.id));return `<div class="row"><span>${d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})}</span><small>${duration(ms)}</small></div><div class="bar"><i style="width:${Math.min(100,ms/3600000*25)}%"></i></div>`}).join('')}</section></div>
   <section class="panel"><h2>Card library</h2>${cards.map(c=>`<div class="entry"><strong>${escapeHtml(c.q)}</strong>${btn('editCard','Edit',`data-id="${c.id}"`)}</div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
 }
@@ -136,9 +138,11 @@ function dialog(title,fields,save){
 function logEntry(id){
   const e=data.entries.find(e=>e.id===id);
   const end=e?.end??Math.min(Date.now(),+new Date(selectedDay+'T23:59:00'));
-  dialog(e?'Edit entry':'Log time',`<label>Activity<select name="activity">${options(e?.activity||selected)}</select></label>`+
+  dialog(e?'Edit entry':'Log time',`<label>Activity<select name="activity" aria-label="Activity">${options(e?.activity||selected)}</select></label>`+
     field('From','start',localDate(e?.start??end-1800000),'datetime-local')+field('Until','end',localDate(end),'datetime-local')+area('Note','note',e?.note||'',false),
-    async f=>{const start=+new Date(f.start),end=+new Date(f.end);
+    async f=>{
+      const start=e && f.start===localDate(e.start)?e.start:+new Date(f.start);
+      const end=e && f.end===localDate(e.end)?e.end:+new Date(f.end);
       if(!(end>start) || end>Date.now())throw Error('Choose an end after the start and in the past.');
       await change(d=>{
         if(d.entries.some(x=>x.id!==id && start<(x.end??Infinity) && end>x.start))throw Error('This overlaps another recorded activity.');
@@ -168,7 +172,7 @@ async function cloud(action){
 async function action(name,id){
   if(name==='start'||name==='track'){selected=id||selected;await start(selected);return}
   if(name==='pause'||name==='finish'){await change(d=>{closeSegment(d,Date.now());if(name==='finish')d.timer=null});return}
-  if(name==='breakdown'){tell(activity(id).name+' · '+duration(total(dailyEntries().filter(e=>e.activity===id))));return}
+  if(name==='breakdown'){tell(activity(id).name+' Â· '+duration(total(dailyEntries().filter(e=>e.activity===id))));return}
   if(name==='log'||name==='editEntry'){logEntry(id);return}
   if(name==='note'){dialog('Daily reflection',area('Reflection','note',data.notes[selectedDay]||'',false),f=>change(d=>d.notes[selectedDay]=f.note.trim()));return}
   if(name==='addModule'||name==='addActivity'){
@@ -212,6 +216,29 @@ $('#workspace').onchange=e=>guard(async()=>{
 $('#cancel').onclick=()=>$('#modal').close();
 $('#dialogForm').onsubmit=e=>{e.preventDefault();guard(async()=>{await submitDialog(Object.fromEntries(new FormData(e.target)));$('#modal').close()})};
 window.addEventListener('storage',e=>{if(e.key===storage&&data)guard(async()=>{await navigator.locks.request(storage,async()=>{const raw=localStorage.getItem(storage);if(!raw){location.reload();return}data=await openVault(raw);snapshot=raw;selected=data.timer?.activity||selected;render()})})});
-setInterval(()=>{const el=$('#digits');if(el)el.textContent=digits(sessionMs())},500);
+let lastDay=day();
+setInterval(()=>{
+  const currentDay=day();
+  if(currentDay!==lastDay){
+    if(selectedDay===lastDay)selectedDay=currentDay;
+    lastDay=currentDay;render();
+  }
+  const el=$('#digits');
+  if(!el)return;
+  el.textContent=digits(sessionMs());
+  if(!data.entries.some(e=>e.end===null))return;
+  const rows=dailyEntries();
+  $('#workspace').querySelectorAll('.metric strong').forEach((el,i)=>{
+    const kind=['module','break','sleep'][i];
+    el.textContent=duration(total(rows.filter(e=>activity(e.activity).kind===kind)));
+  });
+  $('#workspace').querySelectorAll('[data-action="track"]').forEach(tile=>{
+    tile.querySelector('small').textContent='Track · '+duration(total(rows.filter(e=>e.activity===tile.dataset.id)));
+  });
+  const open=rows.find(e=>e.end===null);
+  const timeLabel=$('#workspace .entry small');
+  if(open && timeLabel)timeLabel.textContent=clock(open.from)+' – running · '+duration(open.to-open.from);
+  else if(open && !timeLabel)render();
+},1000);
 const fromAdmin=new URLSearchParams(location.hash.slice(1)).get('unlock');
 if(fromAdmin){history.replaceState(null,'',location.pathname+location.search);guard(()=>unlock(fromAdmin))}
