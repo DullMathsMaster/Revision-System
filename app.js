@@ -32,7 +32,7 @@ async function seal(value) {
 }
 async function openVault(raw) {
   const v=JSON.parse(raw);
-  if(v.format!=='daybook-1') throw Error('Choose an encrypted Daybook backup.');
+  if(v.format!=='daybook-1') throw Error('Choose an encrypted diary backup.');
   const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(v.iv)},vault,un64(v.data));
   const value=JSON.parse(new TextDecoder().decode(bytes));
   if(value.version!==1 || !Array.isArray(value.entries) || !Array.isArray(value.activities) || !Array.isArray(value.cards) || !value.notes) throw Error('Unsupported diary file.');
@@ -53,20 +53,23 @@ async function change(edit) {
     const raw=await seal(next);localStorage.setItem(storage,raw);
     data=next;snapshot=raw;
   });
-  render();
+  render();void synchronize();
 }
-async function unlock(password) {
+async function unlock(password,proof='') {
   if(hex(await digest('verify:'+password))!==KEY_CHECK) throw Error('That access key does not match this diary.');
   vault=await crypto.subtle.importKey('raw',await digest('vault:'+password),'AES-GCM',false,['encrypt','decrypt']);
   token=hex(await digest('sync:'+password));snapshot=localStorage.getItem(storage);
   data=snapshot?await openVault(snapshot):fresh();selected=data.timer?.activity || data.activities[0].id;
-  $('#gate').hidden=true;$('#workspace').hidden=false;$('#nav').hidden=false;$('#unlock').reset();render();
+  adminMode=Boolean(proof) && hex(await digest('admin:'+proof))===ADMIN_CHECK;
+  view=adminMode?'dashboard':'day';calendarMode=adminMode?'month':'day';
+  $('#dashboardTab').hidden=!adminMode;
+  $('#gate').hidden=true;$('#workspace').hidden=false;$('#nav').hidden=false;$('#unlock').reset();render();void synchronize();
 }
 function activity(id){return data.activities.find(a=>a.id===id)}
 const options = (chosen) => data.activities.map(a=>`<option value="${a.id}" ${chosen===a.id?'selected':''}>${escapeHtml(a.name)}</option>`).join('');
 function dailyEntries(d=selectedDay,now=Date.now()){
   const midnight=new Date(d+'T00:00:00');const next=new Date(midnight);next.setDate(next.getDate()+1);
-  return data.entries.map(e=>({...e,from:Math.max(e.start,+midnight),to:Math.min(e.end??now,+next)})).filter(e=>e.to>e.from || (e.end===null && e.start===e.to && e.start>=+midnight && e.start<+next)).sort((a,b)=>b.from-a.from);
+  return data.entries.map(e=>({...e,from:Math.max(e.start,+midnight),to:Math.min(e.end??now,+next)})).filter(e=>e.to>e.from || (e.end===null && e.start===e.to && e.start>=+midnight && e.start<+next)).sort((a,b)=>a.from-b.from);
 }
 const total=(rows)=>rows.reduce((s,e)=>s+e.to-e.from,0);
 function sessionMs(now=Date.now()){
@@ -91,40 +94,22 @@ function tile(a,action,sub){
   return `<button class="tile" style="--accent:${colors[a.kind]||colors.other}" data-action="${action}" data-id="${a.id}"><strong>${escapeHtml(a.name)}</strong><small>${sub}</small></button>`;
 }
 function entriesHtml(rows){
-  return rows.map(e=>`<div class="entry"><div><strong>${escapeHtml(activity(e.activity).name)}</strong><small>${clock(e.from)} â€“ ${e.end===null && selectedDay===day()?'running':clock(e.to)} Â· ${duration(e.to-e.from)}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>${e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${escapeHtml(activity(e.activity).name)} entry"`):''}</div>`).join('')||'<p class="empty">No time recorded for this day yet.</p>';
-}
-function diary(){
-  const rows=dailyEntries(), running=data.entries.some(e=>e.end===null);
-  const sumKind=k=>duration(total(rows.filter(e=>activity(e.activity).kind===k)));
-  const today=selectedDay===day();
-  const name=new Date(selectedDay+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
-  return `<div class="top"><div><p class="eyebrow">Daily diary</p><h1>${name}</h1></div><input aria-label="Diary date" id="date" type="date" value="${selectedDay}" max="${day()}"></div>
-  ${today?`<section class="timer"><p class="eyebrow">${running?'Timer running':data.timer?'Timer paused':'Activity timer'}</p><div class="row"><div><select aria-label="Timer activity" id="pick">${options(selected)}</select><div class="digits" id="digits">${digits(sessionMs())}</div></div><div class="actions">${btn(running?'pause':'start',running?'Pause':data.timer&&data.timer.activity===selected?'Resume':'Start timer')}${data.timer?btn('finish','Finish'):''}</div></div></section>`:''}
-  <div class="metrics">${[['Revision',sumKind('module')],['Breaks',sumKind('break')],['Sleep',sumKind('sleep')]].map(([name,v])=>`<div class="metric"><small>${name}</small><strong>${v}</strong></div>`).join('')}</div>
-  <div class="grid"><div><section class="panel"><div class="row"><h2>Timeline</h2>${btn('log','+ Log time')}</div>${entriesHtml(rows)}</section><section class="panel"><div class="row"><h2>Daily reflection</h2>${btn('note',data.notes[selectedDay]?'Edit':'Add note')}</div><p class="note">${escapeHtml(data.notes[selectedDay]||'What did you learn or want to remember?')}</p></section></div>
-  <div><section class="panel"><div class="row"><h2>Activities</h2>${btn('addActivity','+ Add')}</div><div class="tiles">${data.activities.map(a=>tile(a,today?'track':'breakdown',(today?'Track · ':'')+duration(total(rows.filter(e=>e.activity===a.id))))).join('')}</div></section></div></div>`;
-}
-function modules(){
-  const mods=data.activities.filter(a=>a.kind==='module');
-  return `<div class="top"><div><p class="eyebrow">Revision library</p><h1>My modules</h1></div>${btn('addModule','+ Add module')}</div><div class="tiles">${mods.map(a=>tile(a,'module',data.cards.filter(c=>c.module===a.id).length+' revision cards')).join('')}</div>`;
+  return rows.map(e=>`<div class="entry"><div><strong>${escapeHtml(activity(e.activity).name)}</strong><small ${e.end===null?"data-running":""}>${clock(e.from)} â€“ ${e.end===null && selectedDay===day()?'running':clock(e.to)} Â· ${duration(e.to-e.from)}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>${e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${escapeHtml(activity(e.activity).name)} entry"`):''}</div>`).join('')||'<p class="empty">No time recorded for this day yet.</p>';
 }
 function modulePage(){
   const a=activity(moduleId);const cards=data.cards.filter(c=>c.module===a.id);
   const due=cards.filter(c=>c.due<=Date.now()).sort((a,b)=>a.due-b.due);
   const c=due[0], rows=data.entries.filter(e=>e.activity===a.id);
   const time=rows.reduce((s,e)=>s+Math.max(0,(e.end??Date.now())-e.start),0);
-  return `<div class="top"><div><p class="eyebrow">Module dashboard</p><h1>${escapeHtml(a.name)}</h1></div><div>${btn('rename','Rename')} ${btn('addCard','+ Revision card')}</div></div>
+  return `<div class="top"><div><h3>${escapeHtml(a.name)}</h3></div><div>${btn('rename','Rename')} ${btn('addCard','+ Revision card')}</div></div>
   <div class="metrics">${[['Study time',duration(time)],['Cards due',due.length],['Reviews',cards.reduce((s,c)=>s+c.reviews,0)]].map(([k,v])=>`<div class="metric"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>
   <div class="grid"><section class="panel"><h2>Card review</h2>${c?`<p class="cardq">${escapeHtml(c.q)}</p>${reveal?`<p class="note">${escapeHtml(c.a)}</p><div class="actions">${btn('again','Again Â· 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:btn('reveal','Show answer')}`:`<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'Add your first question and answer to begin.'}</p>`}</section>
   <section class="panel"><h2>Last seven days</h2>${Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-i);const ms=total(dailyEntries(day(d)).filter(e=>e.activity===a.id));return `<div class="row"><span>${d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})}</span><small>${duration(ms)}</small></div><div class="bar"><i style="width:${Math.min(100,ms/3600000*25)}%"></i></div>`}).join('')}</section></div>
   <section class="panel"><h2>Card library</h2>${cards.map(c=>`<div class="entry"><strong>${escapeHtml(c.q)}</strong>${btn('editCard','Edit',`data-id="${c.id}"`)}</div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
 }
-function settings(){
-  return `<div class="top"><div><p class="eyebrow">Personal workspace</p><h1>Settings</h1></div></div><section class="panel stack"><h2>Diary backups</h2><p>Your diary saves encrypted in this browser. Download a backup before clearing browser data, or restore one on another device using your key.</p><div>${btn('export','Download backup')} ${btn('import','Restore file')}<input hidden id="file" type="file" accept=".json,application/json"></div>${CLOUD_URL?`<div>${btn('cloudSave','Save to Google')} ${btn('cloudLoad','Load from Google')}</div>`:''}</section><section class="panel stack"><h2>Google admin</h2><p>Use the owner account to recover your key or store an encrypted backup in Google.</p><a href="${ADMIN_URL}" target="_blank" rel="noreferrer">Open Google admin</a></section>`;
-}
 function render(){
   if(!data)return;
-  $('#workspace').innerHTML=({day:diary,modules,module:modulePage,settings})[view]();
+  $('#workspace').innerHTML=diary();
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.view===(view==='module'?'modules':view))));
 }
 const field=(label,name,value='',type='text')=>`<label>${label}<input type="${type}" name="${name}" value="${escapeHtml(value)}" required ${type==='text'?'maxlength="100"':''}></label>`;
@@ -154,22 +139,13 @@ function logEntry(id){
 async function restore(raw){
   const incoming=await openVault(raw);
   const hasContent=data.entries.length||data.cards.length||Object.keys(data.notes).length||data.activities.length!==5||data.activities[0].name!=='Independent study';
-  if(hasContent && !confirm('Replace the diary in this browser with this backup? Download a copy first if you want to keep both.'))return false;
+  if(hasContent && !confirm('Replace your synced diary with this backup? Download a copy first if you want to keep both.'))return false;
   await change(d=>Object.assign(d,incoming));selected=data.timer?.activity||data.activities[0].id;view='day';render();tell('Backup restored.');return true;
 }
-async function cloud(action){
-  const revKey=storage+'.cloudRevision';
-  const payload={action,token,rev:Number(localStorage.getItem(revKey)||0)};
-  if(action==='save')payload.data=await seal(data);
-  const res=await fetch(CLOUD_URL,{method:'POST',body:JSON.stringify(payload),credentials:'omit'});
-  const result=await res.json();if(result.error)throw Error(result.error);
-  if(action==='read'){
-    if(!result.data){tell('No Google backup yet.');return}
-    if(!await restore(result.data))return;
-  }else tell('Encrypted backup saved to Google.');
-  localStorage.setItem(revKey,String(result.rev));
-}
 async function action(name,id){
+  if(calendarAction(name,id))return;
+  if(name==='retry'){await synchronize();render();return}
+  if(name==='resolve'){if(confirm('Use this device for conflicting records and retain other changes from both devices?'))await synchronize(true);render();return}
   if(name==='start'||name==='track'){selected=id||selected;await start(selected);return}
   if(name==='pause'||name==='finish'){await change(d=>{closeSegment(d,Date.now());if(name==='finish')d.timer=null});return}
   if(name==='breakdown'){tell(activity(id).name+' Â· '+duration(total(dailyEntries().filter(e=>e.activity===id))));return}
@@ -181,7 +157,6 @@ async function action(name,id){
       d.activities.push({id:uid(),name:label,kind:f.kind||'module'});
     }));return;
   }
-  if(name==='module'){moduleId=id;view='module';reveal=false;render();return}
   if(name==='rename'){dialog('Rename module',field('Name','name',activity(moduleId).name),f=>change(d=>{if(!f.name.trim())throw Error('Enter a module name.');d.activities.find(a=>a.id===moduleId).name=f.name.trim()}));return}
   if(name==='addCard'||name==='editCard'){
     const c=data.cards.find(c=>c.id===id);
@@ -194,14 +169,14 @@ async function action(name,id){
   if(name==='again'||name==='got'){
     reveal=false;await change(d=>{const c=d.cards.find(x=>x.id===id);c.reviews++;c.level=name==='again'?0:Math.min(5,c.level+1);c.due=Date.now()+[600000,86400000,259200000,604800000,1209600000,2592000000][c.level]});return;
   }
-  if(name==='export'){const url=URL.createObjectURL(new Blob([await seal(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='daybook-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return}
+  if(name==='export'){const url=URL.createObjectURL(new Blob([await seal(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='revision-diary-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return}
   if(name==='import'){$('#file').click();return}
-  if(name==='cloudSave'||name==='cloudLoad')await cloud(name==='cloudSave'?'save':'read');
+
 }
 async function guard(fn){try{await fn()}catch(e){tell(e.message||'Unable to save the diary.')}}
 $('#admin').href=ADMIN_URL;
 $('#unlock').onsubmit=e=>{e.preventDefault();guard(()=>unlock(e.target.elements.key.value.trim()))};
-$('#nav').onclick=e=>{if(e.target.dataset.view){view=e.target.dataset.view;render()}};
+$('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dashboard'||adminMode)){view=e.target.dataset.view;calendarMode=view==='dashboard'?'month':'day';render()}};
 $('#lock').onclick=()=>location.reload();
 $('#workspace').onclick=e=>{const b=e.target.closest('[data-action]');if(b)guard(()=>action(b.dataset.action,b.dataset.id))};
 $('#workspace').onchange=e=>guard(async()=>{
@@ -226,19 +201,9 @@ setInterval(()=>{
   const el=$('#digits');
   if(!el)return;
   el.textContent=digits(sessionMs());
-  if(!data.entries.some(e=>e.end===null))return;
-  const rows=dailyEntries();
-  $('#workspace').querySelectorAll('.metric strong').forEach((el,i)=>{
-    const kind=['module','break','sleep'][i];
-    el.textContent=duration(total(rows.filter(e=>activity(e.activity).kind===kind)));
-  });
-  $('#workspace').querySelectorAll('[data-action="track"]').forEach(tile=>{
-    tile.querySelector('small').textContent='Track · '+duration(total(rows.filter(e=>e.activity===tile.dataset.id)));
-  });
-  const open=rows.find(e=>e.end===null);
-  const timeLabel=$('#workspace .entry small');
-  if(open && timeLabel)timeLabel.textContent=clock(open.from)+' – running · '+duration(open.to-open.from);
-  else if(open && !timeLabel)render();
+  const live=$('#workspace [data-running]');
+  if(live){const row=dailyEntries().find(e=>e.end===null);if(row)live.textContent=clock(row.from)+' – running · '+duration(row.to-row.from)}
 },1000);
 const fromAdmin=new URLSearchParams(location.hash.slice(1)).get('unlock');
-if(fromAdmin){history.replaceState(null,'',location.pathname+location.search);guard(()=>unlock(fromAdmin))}
+const adminProof=new URLSearchParams(location.hash.slice(1)).get('admin');
+if(fromAdmin){history.replaceState(null,'',location.pathname+location.search);guard(()=>unlock(fromAdmin,adminProof))}

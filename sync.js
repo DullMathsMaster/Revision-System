@@ -1,0 +1,111 @@
+// The encrypted base records the last common version of this browser and the server.
+const same = (a,b) => JSON.stringify(a)===JSON.stringify(b);
+function mergeDiary(base,local,remote,preferLocal=false){
+  function choose(old,left,right){
+    if(same(left,right)||same(right,old))return left;
+    if(same(left,old))return right;
+    if(preferLocal)return left;
+    throw Error('Two devices edited the same record. Resolve the conflict under Sync details.');
+  }
+  const merged=structuredClone(remote);
+  for(const collection of ['activities','entries','cards']){
+    const maps=[base,local,remote].map(d=>new Map(d[collection].map(x=>[x.id,x])));
+    merged[collection]=[];
+    for(const id of new Set([...maps[2].keys(),...maps[1].keys()])){
+      const value=choose(...maps.map(m=>m.get(id)));
+      if(value)merged[collection].push(value);
+    }
+  }
+  merged.notes={};
+  for(const date of new Set([...Object.keys(local.notes),...Object.keys(remote.notes)])){
+    const note=choose(base.notes[date],local.notes[date],remote.notes[date]);
+    if(note!==undefined)merged.notes[date]=note;
+  }
+  merged.timer=choose(base.timer,local.timer,remote.timer);
+  const open=merged.entries.filter(e=>e.end===null).sort((a,b)=>a.start-b.start);
+  if(open.length>1){
+    if(!preferLocal)throw Error('Two devices started timers. Resolve the conflict under Sync details.');
+    open.slice(0,-1).forEach((e,i)=>{e.end=open[i+1].start});
+    const last=open.at(-1);merged.timer={id:last.session,activity:last.activity};
+  }
+  return merged;
+}
+let inFlight, needsSync=false, syncMessage='ConnectingÃ¢â‚¬Â¦';
+function syncStatus(text){syncMessage=text;document.querySelector('#sync').textContent=text}
+let bridgePromise;
+function ownerBridge(){
+  if(bridgePromise)return bridgePromise;
+  bridgePromise=new Promise((resolve,reject)=>{
+    const frame=document.createElement('iframe'),nonce=crypto.randomUUID(),pending=new Map();
+    let sender,origin;
+    frame.hidden=true;
+    function receive(e){
+      if(e.data?.nonce!==nonce || !/^https:\/\/[a-z0-9-]+\.script\.googleusercontent\.com$/.test(e.origin))return;
+      if(!sender && e.data.ready){
+        sender=e.source;origin=e.origin;clearTimeout(deadline);
+        resolve((action,fields)=>new Promise((ok,fail)=>{
+          const id=crypto.randomUUID();
+          const timeout=setTimeout(()=>{pending.delete(id);fail(Error('Google sync timed out.'))},25000);
+          pending.set(id,r=>{clearTimeout(timeout);r.error?fail(Error(r.error)):ok(r)});
+          sender.postMessage({nonce,id,action,...fields},origin);
+        }));
+      }else if(e.source===sender && pending.has(e.data.id)){
+        pending.get(e.data.id)(e.data.result);pending.delete(e.data.id);
+      }
+    }
+    const deadline=setTimeout(()=>{window.removeEventListener('message',receive);frame.remove();bridgePromise=null;reject(Error('Google sign-in required for sync.'))},12000);
+    window.addEventListener('message',receive);frame.src=ADMIN_URL+'?bridge='+nonce;document.body.append(frame);
+  });
+  return bridgePromise;
+}
+async function rpc(action,fields={}){
+  if(!CLOUD_URL)return (await ownerBridge())(action,fields);
+  const response=await fetch(CLOUD_URL,{method:'POST',body:JSON.stringify({action,token,...fields}),credentials:'omit',signal:AbortSignal.timeout(25000)});
+  if(!response.ok)throw Error('Google sync is unavailable.');
+  const result=await response.json();if(result.error)throw Error(result.error);return result;
+}
+async function syncOnce(preferLocal){
+  const baseKey=storage+'.base';
+  const savedBase=JSON.parse(localStorage.getItem(baseKey)||'null');
+  const state=await rpc('info');
+  if(savedBase?.rev===state.rev && savedBase.raw===localStorage.getItem(storage)){syncStatus('Synced');return}
+  const remote=await rpc('read');
+  const right=remote.data?await openVault(remote.data):fresh();
+  const base=savedBase?.raw?await openVault(savedBase.raw):fresh();
+  const latest=localStorage.getItem(storage);
+  const left=latest?await openVault(latest):fresh();
+  const merged=mergeDiary(base,left,right,preferLocal);
+  const changed=!same(merged,right);
+  const raw=changed||!remote.data?await seal(merged):remote.data;
+  const rev=changed?(await rpc('save',{rev:remote.rev,data:raw})).rev:remote.rev;
+  await navigator.locks.request(storage,async()=>{
+    const now=localStorage.getItem(storage);
+    let next=merged,nextRaw=raw;
+    if(now!==latest){
+      next=mergeDiary(left,await openVault(now),merged,preferLocal);
+      nextRaw=await seal(next);needsSync=true;
+    }
+    localStorage.setItem(storage,nextRaw);
+    localStorage.setItem(baseKey,JSON.stringify({rev,raw}));
+    const redraw=!same(data,next);
+    snapshot=nextRaw;data=next;
+    if(!activity(selected))selected=data.activities[0].id;
+    if(data.timer)selected=data.timer.activity;
+    if(redraw)render();
+  });
+  syncStatus(needsSync?'Syncing…':'Synced');
+}
+function synchronize(preferLocal=false){
+  if(!data)return;
+  if(inFlight){needsSync=true;return inFlight}
+  syncStatus('SyncingÃ¢â‚¬Â¦');
+  inFlight=navigator.locks.request(storage+'.sync',()=>syncOnce(preferLocal)).catch(err=>{
+    const conflict=/conflict|Two devices/.test(err.message);
+    syncStatus(conflict?'Sync conflict':'Saved on device Ã‚Â· retry');
+    if(conflict){render();tell(err.message)}
+  }).finally(()=>{inFlight=null;if(needsSync){needsSync=false;void synchronize()}});
+  return inFlight;
+}
+window.addEventListener('online',()=>synchronize());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)synchronize()});
+setInterval(()=>{if(!document.hidden&&!inFlight)synchronize()},30000);

@@ -1,16 +1,14 @@
-# Daybook
+# Revision diary
 
-A personal revision diary hosted at [Daybook](https://dullmathsmaster.github.io/Revision-System/). Open it with the personal access key or use **Google admin** in the owner account.
+The [diary](https://dullmathsmaster.github.io/Revision-System/) runs on GitHub Pages. Use the personal access key for quick entry or sign in through Google admin for the dashboard. The dashboard can switch to the quick-entry view.
 
-## Using the diary
-
-- Choose an activity and start its timer. Pause excludes the gap, resume continues the same session, and finish closes it. Selecting an activity tile starts tracking it immediately. The timer uses timestamps and continues across reloads, locking and sleep.
-- Use the date picker to revisit a day. **Log time** adds a missed interval, including overnight sleep. The timeline splits overnight time at local midnight. Edit completed intervals to correct times or add notes.
-- Add university modules and other activities under **Activities**. Each module has a seven-day study chart, editable question-and-answer cards, and a review queue. **Again** returns the card in ten minutes. **Remembered** schedules it in one, three, seven, fourteen or thirty days.
-- **Settings** downloads and restores encrypted diary backups. The diary saves on this browser and device. Bring a backup and the same key to move it. Google admin can also keep a private encrypted backup of up to 210 KB. Upload the downloaded file there and retrieve it from the owner account on another device. Locking or reloading removes the unlocked key from memory.
+- Start, pause, resume or finish an activity timer. Use **Log time** for a completed interval, including overnight sleep. Each day displays entries in chronological order.
+- Select **Month** to see dated activity previews. Select a date for its full timeline. The admin chart shows the distribution of recorded time for the selected month or day.
+- Add a university module through **Add activity** or **Revision cards → Browse modules → Add module**. Review cards and module totals in place.
+- The encrypted diary saves locally first and synchronizes on unlock, after edits, on reconnect, and periodically while open. Open a device holding older local records once to merge them. Check the sync status before switching devices. Conflicting edits remain local until resolved under **Sync details and backup**.
+- A configured key-protected endpoint supports password-only devices. With only the owner deployment configured, synchronization uses the signed-in Google account in an embedded frame. Browser privacy settings can prevent that frame from using the Google session.
+- File backups remain available under **Sync details and backup**. The current Apps Script storage limit is 210 KB per encrypted snapshot.
 
 ## Deployment
 
-Static files deploy from the root of the main branch on GitHub Pages. No build is required. The separate Google Apps Script project hosts the owner admin page. The public repository contains the key verifier and deployment address. The private deployment substitutes the personal key for the placeholder in `apps-script/Code.gs`. Keep the key and live script source with that substitution outside Git.
-
-Data is encrypted with AES-GCM using a fresh IV for each save. A 192-bit randomly generated access key supplies separately derived encryption, verification and backup credentials. The owner-only script checks the signed-in account before showing access details. Google backup requests, when configured, store encrypted snapshots with revision checks.
+Publish the root of main on GitHub Pages. Deploy apps-script/Code.gs privately with the two secret placeholders substituted in the Google editor. ADMIN_URL identifies the owner-only Google deployment. CLOUD_URL can identify a separate deployment available to password-only devices. Each sync request to that deployment must pass a credential derived from the high-entropy diary key. Never publish the secrets or the substituted script. Keep the same encryption key, storage name and snapshot format when updating existing diaries.
