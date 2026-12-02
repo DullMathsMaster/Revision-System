@@ -40,7 +40,7 @@ function ownerBridge(){
     let sender,origin;
     frame.hidden=true;
     function receive(e){
-      if(e.data?.nonce!==nonce || !/^https:\/\/[a-z0-9-]+\.script\.googleusercontent\.com$/.test(e.origin))return;
+      if(e.data?.nonce!==nonce || !/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(e.origin))return;
       if(!sender && e.data.ready){
         sender=e.source;origin=e.origin;clearTimeout(deadline);
         resolve((action,fields)=>new Promise((ok,fail)=>{
