@@ -94,7 +94,7 @@ function tile(a,action,sub){
   return `<button class="tile" style="--accent:${colors[a.kind]||colors.other}" data-action="${action}" data-id="${a.id}"><strong>${escapeHtml(a.name)}</strong><small>${sub}</small></button>`;
 }
 function entriesHtml(rows){
-  return rows.map(e=>`<div class="entry"><div><strong>${escapeHtml(activity(e.activity).name)}</strong><small ${e.end===null?"data-running":""}>${clock(e.from)} â€“ ${e.end===null && selectedDay===day()?'running':clock(e.to)} Â· ${duration(e.to-e.from)}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>${e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${escapeHtml(activity(e.activity).name)} entry"`):''}</div>`).join('')||'<p class="empty">No time recorded for this day yet.</p>';
+  return rows.map(e=>`<div class="entry"><div><strong>${escapeHtml(activity(e.activity).name)}</strong><small ${e.end===null?"data-running":""}>${clock(e.from)} – ${e.end===null && selectedDay===day()?'running':clock(e.to)} · ${duration(e.to-e.from)}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>${e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${escapeHtml(activity(e.activity).name)} entry"`):''}</div>`).join('')||'<p class="empty">No time recorded for this day yet.</p>';
 }
 function modulePage(){
   const a=activity(moduleId);const cards=data.cards.filter(c=>c.module===a.id);
@@ -103,7 +103,7 @@ function modulePage(){
   const time=rows.reduce((s,e)=>s+Math.max(0,(e.end??Date.now())-e.start),0);
   return `<div class="top"><div><h3>${escapeHtml(a.name)}</h3></div><div>${btn('rename','Rename')} ${btn('addCard','+ Revision card')}</div></div>
   <div class="metrics">${[['Study time',duration(time)],['Cards due',due.length],['Reviews',cards.reduce((s,c)=>s+c.reviews,0)]].map(([k,v])=>`<div class="metric"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>
-  <div class="grid"><section class="panel"><h2>Card review</h2>${c?`<p class="cardq">${escapeHtml(c.q)}</p>${reveal?`<p class="note">${escapeHtml(c.a)}</p><div class="actions">${btn('again','Again Â· 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:btn('reveal','Show answer')}`:`<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'Add your first question and answer to begin.'}</p>`}</section>
+  <div class="grid"><section class="panel"><h2>Card review</h2>${c?`<p class="cardq">${escapeHtml(c.q)}</p>${reveal?`<p class="note">${escapeHtml(c.a)}</p><div class="actions">${btn('again','Again · 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:btn('reveal','Show answer')}`:`<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'Add your first question and answer to begin.'}</p>`}</section>
   <section class="panel"><h2>Last seven days</h2>${Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-i);const ms=total(dailyEntries(day(d)).filter(e=>e.activity===a.id));return `<div class="row"><span>${d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})}</span><small>${duration(ms)}</small></div><div class="bar"><i style="width:${Math.min(100,ms/3600000*25)}%"></i></div>`}).join('')}</section></div>
   <section class="panel"><h2>Card library</h2>${cards.map(c=>`<div class="entry"><strong>${escapeHtml(c.q)}</strong>${btn('editCard','Edit',`data-id="${c.id}"`)}</div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
 }
@@ -148,7 +148,7 @@ async function action(name,id){
   if(name==='resolve'){if(confirm('Use this device for conflicting records and retain other changes from both devices?'))await synchronize(true);render();return}
   if(name==='start'||name==='track'){selected=id||selected;await start(selected);return}
   if(name==='pause'||name==='finish'){await change(d=>{closeSegment(d,Date.now());if(name==='finish')d.timer=null});return}
-  if(name==='breakdown'){tell(activity(id).name+' Â· '+duration(total(dailyEntries().filter(e=>e.activity===id))));return}
+  if(name==='breakdown'){tell(activity(id).name+' · '+duration(total(dailyEntries().filter(e=>e.activity===id))));return}
   if(name==='log'||name==='editEntry'){logEntry(id);return}
   if(name==='note'){dialog('Daily reflection',area('Reflection','note',data.notes[selectedDay]||'',false),f=>change(d=>d.notes[selectedDay]=f.note.trim()));return}
   if(name==='addModule'||name==='addActivity'){

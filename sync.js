@@ -30,7 +30,7 @@ function mergeDiary(base,local,remote,preferLocal=false){
   }
   return merged;
 }
-let inFlight, needsSync=false, syncMessage='ConnectingÃ¢â‚¬Â¦';
+let inFlight, needsSync=false, syncMessage='Connecting…';
 function syncStatus(text){syncMessage=text;document.querySelector('#sync').textContent=text}
 let bridgePromise;
 function ownerBridge(){
@@ -98,10 +98,10 @@ async function syncOnce(preferLocal){
 function synchronize(preferLocal=false){
   if(!data)return;
   if(inFlight){needsSync=true;return inFlight}
-  syncStatus('SyncingÃ¢â‚¬Â¦');
+  syncStatus('Syncing…');
   inFlight=navigator.locks.request(storage+'.sync',()=>syncOnce(preferLocal)).catch(err=>{
     const conflict=/conflict|Two devices/.test(err.message);
-    syncStatus(conflict?'Sync conflict':'Saved on device Ã‚Â· retry');
+    syncStatus(conflict?'Sync conflict':'Saved on device · retry');
     if(conflict){render();tell(err.message)}
   }).finally(()=>{inFlight=null;if(needsSync){needsSync=false;void synchronize()}});
   return inFlight;
