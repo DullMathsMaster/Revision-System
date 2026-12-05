@@ -147,7 +147,7 @@ function render(){
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.view===(view==='module'?'modules':view))));
 }
 const field=(label,name,value='',type='text')=>`<label>${label}<input type="${type}" name="${name}" value="${escapeHtml(value)}" required ${type==='datetime-local'?'step="any"':''} ${type==='text'?'maxlength="100"':''}></label>`;
-const area=(label,name,value,required=true)=>`<label>${label}<textarea name="${name}" maxlength="6000" ${required?'required':''}>${escapeHtml(value)}</textarea></label>`;
+const area=(label,name,value,required=true)=>`<label>${label}<textarea name="${name}" aria-label="${label}" maxlength="6000" ${required?'required':''}>${escapeHtml(value)}</textarea></label>`;
 const localDate=n=>day(new Date(n))+'T'+new Date(n).toTimeString().slice(0,8);
 let submitDialog;
 function dialog(title,fields,save){
