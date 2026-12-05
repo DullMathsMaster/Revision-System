@@ -133,11 +133,11 @@ function modulePage(){
   const due=cards.filter(c=>c.due<=Date.now()).sort((a,b)=>a.due-b.due);
   const c=due[0], rows=data.entries.filter(e=>e.activity===a.id);
   const time=rows.reduce((s,e)=>s+Math.max(0,(e.end??Date.now())-e.start),0);
-  return `<div class="top"><div><h3>${escapeHtml(a.name)}</h3></div><div>${btn('rename','Rename')} ${btn('addCard','+ Revision card')}</div></div>
+  return `<div class="top"><div><h3>${escapeHtml(a.name)}</h3></div><div>${btn('rename','Edit module')} ${btn('addCard','Add card')}</div></div>
   <div class="metrics">${[['Study time',duration(time)],['Cards due',due.length],['Reviews',cards.reduce((s,c)=>s+c.reviews,0)]].map(([k,v])=>`<div class="metric"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>
-  <div class="grid"><section class="panel"><h2>Card review</h2>${c?`<p class="cardq">${escapeHtml(c.q)}</p>${reveal?`<p class="note">${escapeHtml(c.a)}</p><div class="actions">${btn('again','Again · 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:btn('reveal','Show answer')}`:`<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'Add your first question and answer to begin.'}</p>`}</section>
+  <div class="grid"><section class="panel"><h2>Card review</h2>${c?`${c.sample?'<small>Sample card</small>':''}<p class="cardq">${escapeHtml(c.q)}</p>${reveal?`<p class="note">${escapeHtml(c.a)}</p><div class="actions">${btn('again','Again · 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:btn('reveal','Show answer')}`:`<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'Add your first question and answer to begin.'}</p>`}</section>
   <section class="panel"><h2>Last seven days</h2>${Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-i);const ms=total(dailyEntries(day(d)).filter(e=>e.activity===a.id));return `<div class="row"><span>${d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})}</span><small>${duration(ms)}</small></div><div class="bar"><i style="width:${Math.min(100,ms/3600000*25)}%"></i></div>`}).join('')}</section></div>
-  <section class="panel"><h2>Card library</h2>${cards.map(c=>`<div class="entry"><strong>${escapeHtml(c.q)}</strong>${btn('editCard','Edit',`data-id="${c.id}"`)}</div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
+  <section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong>${escapeHtml(c.q)}</strong>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
 }
 function render(){
   if(!data)return;
@@ -213,12 +213,33 @@ async function action(name,id){
     dialog('Add module',field('Name','name'),f=>change(d=>{addActivity(d,f.name,'module')}));
     return;
   }
-  if(name==='rename'){dialog('Rename module',field('Name','name',activity(moduleId).name),f=>change(d=>{if(!f.name.trim())throw Error('Enter a module name.');d.activities.find(a=>a.id===moduleId).name=f.name.trim()}));return}
+  if(name==='rename'){
+    const id=moduleId;
+    dialog('Edit module',field('Module name','name',activity(id).name),f=>change(d=>{
+      const label=f.name.trim();
+      if(!label)throw Error('Enter a module name.');
+      if(d.activities.some(a=>a.id!==id && a.name.toLowerCase()===label.toLowerCase()))throw Error('An activity already has that name.');
+      d.activities.find(a=>a.id===id).name=label;
+    }));
+    return;
+  }
+  if(name==='deleteCard'){
+    const card=data.cards.find(c=>c.id===id);
+    if(!card)return;
+    dialog('Delete revision card',`<p>Delete this card?</p><p class="note">${escapeHtml(card.q)}</p>`,async ()=>{
+      reveal=false;
+      await change(d=>{d.cards=d.cards.filter(c=>c.id!==id)});
+    });
+    $('#dialogForm .primary').textContent='Delete card';
+    return;
+  }
   if(name==='addCard'||name==='editCard'){
-    const c=data.cards.find(c=>c.id===id);
+    const c=data.cards.find(c=>c.id===id), module=moduleId;
     dialog(c?'Edit card':'New revision card',area('Question','q',c?.q||'')+area('Answer','a',c?.a||''),f=>change(d=>{
       const q=f.q.trim(),a=f.a.trim();if(!q||!a)throw Error('Enter both a question and an answer.');
-      if(c)Object.assign(d.cards.find(x=>x.id===id),{q,a});else d.cards.push({id:uid(),module:moduleId,q,a,due:0,level:0,reviews:0});
+      reveal=false;
+      if(c)Object.assign(d.cards.find(x=>x.id===id),{q,a});
+      else d.cards.push({id:uid(),module,q,a,due:0,level:0,reviews:0});
     }));return;
   }
   if(name==='reveal'){reveal=true;render();return}
