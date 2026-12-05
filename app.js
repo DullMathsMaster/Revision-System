@@ -112,8 +112,9 @@ function entryTiming(rows){
 function entryHtml(e,showActivity=true){
   const name=escapeHtml(activity(e.activity).name);
   const edit=e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${name} entry"`):btn('switch','Switch activity');
+  const remove=e.end!==null?btn('deleteEntry','Delete',`data-id="${e.id}" aria-label="Delete ${name} entry"`):'';
   const live=e.end===null?'data-running="segment"':'';
-  return `<div class="entry"><div>${showActivity?`<strong>${name}</strong>`:''}<small ${live}>${entryTiming([e])}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>${edit}</div>`;
+  return `<div class="entry"><div>${showActivity?`<strong>${name}</strong>`:''}<small ${live}>${entryTiming([e])}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div><div class="entry-actions">${edit}${remove}</div></div>`;
 }
 function entriesHtml(rows){
   return groupSessions(rows).map(group=>{
@@ -184,6 +185,16 @@ async function action(name,id){
   if(name==='pause'||name==='finish'){const now=Date.now();await change(d=>{closeSegment(d,now);if(name==='finish')d.timer=null});return}
   if(name==='breakdown'){tell(activity(id).name+' · '+duration(total(dailyEntries().filter(e=>e.activity===id))));return}
   if(name==='log'||name==='editEntry'){logEntry(id);return}
+  if(name==='deleteEntry'){
+    const entry=data.entries.find(e=>e.id===id && e.end!==null);
+    if(!entry)return;
+    const label=escapeHtml(activity(entry.activity).name);
+    dialog('Delete entry',`<p>Delete ${label} from ${clock(entry.start)} to ${clock(entry.end)}? This also updates Google Sheets and Calendar.</p>`,()=>change(d=>{
+      d.entries=d.entries.filter(e=>e.id!==id);
+      if(d.timer?.id===entry.session && !d.entries.some(e=>e.session===entry.session))d.timer=null;
+    }));
+    $('#dialogForm .primary').textContent='Delete entry';return;
+  }
   if(name==='note'){dialog('Daily reflection',area('Reflection','note',data.notes[selectedDay]||'',false),f=>change(d=>d.notes[selectedDay]=f.note.trim()));return}
   if(name==='addModule'||name==='addActivity'){
     dialog(name==='addModule'?'Add module':'Add activity',field('Name','name')+(name==='addModule'?'':'<label>Type<select name="kind"><option value="module">University module</option><option value="other">Personal activity</option><option value="break">Break</option><option value="meal">Meal</option><option value="sleep">Sleep</option></select></label>'),f=>change(d=>{

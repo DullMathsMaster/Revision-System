@@ -1,4 +1,5 @@
 // Publish this file alone for the password-access deployment.
+const CALENDAR_PROJECTION_VERSION = '2';
 const VERIFY = '__SYNC_VERIFIER__';
 function setupDiary() {
   const lock=LockService.getScriptLock();lock.waitLock(30000);
@@ -36,7 +37,7 @@ function json_(o){return ContentService.createTextOutput(JSON.stringify(o)).setM
 function handle_(req,r){
   const {p,tab}=r,rev=Number(p.getProperty('revision')||0);
   const state=tab('Diary data');
-  const status=()=>({rev,googleRevision:Number(p.getProperty('googleRevision')||-1),googleEnabled:true});
+  const status=()=>({rev,googleRevision:p.getProperty('calendarProjectionVersion')===CALENDAR_PROJECTION_VERSION?Number(p.getProperty('googleRevision')||-1):-1,googleEnabled:true});
   if(req.action==='info')return status();
   const col=rev%2+1;
   if(req.action==='read'){
@@ -53,7 +54,7 @@ function handle_(req,r){
   if(req.action==='project'){
     if(status().googleRevision!==rev){
       project_(req.diary,r);
-      SpreadsheetApp.flush();p.setProperty('googleRevision',String(rev));
+      SpreadsheetApp.flush();p.setProperties({googleRevision:String(rev),calendarProjectionVersion:CALENDAR_PROJECTION_VERSION});
     }
     return {rev};
   }
@@ -74,6 +75,27 @@ function table_(sheet,head,rows){
   if(old>all.length)sheet.getRange(all.length+1,1,old-all.length,head.length).clearContent();
   sheet.setFrozenRows(1);
 }
+function calendarSessions_(entries){
+  const groups=[];
+  for(const entry of entries){
+    const last=groups[groups.length-1];
+    if(entry.end===null || entry.end<=entry.start)continue;
+    if(entry.session && last?.session===entry.session && last.activity===entry.activity){
+      last.end=entry.end;
+      last.segments.push(entry);
+    }else{
+      groups.push({...entry,segments:[entry]});
+    }
+  }
+  return groups;
+}
+function calendarDescription_(entry,marker){
+  if(entry.segments.length===1)return [entry.note,marker].filter(Boolean).join('\n\n');
+  const seconds=Math.floor(entry.segments.reduce((ms,part)=>ms+part.end-part.start,0)/1000);
+  const active=Math.floor(seconds/60)+' min '+seconds%60+' sec active';
+  const notes=entry.segments.map(part=>part.note).filter(Boolean);
+  return [active+' across '+entry.segments.length+' segments. The event spans the session, including pauses.',...notes,marker].join('\n\n');
+}
 function project_(d,r){
   if(!d||!Array.isArray(d.entries)||!Array.isArray(d.activities)||!Array.isArray(d.cards)||!d.notes)throw Error('Invalid diary data');
   const names=new Map(d.activities.map(a=>[a.id,a.name]));
@@ -91,11 +113,10 @@ function project_(d,r){
   const cal=CalendarApp.getCalendarById(r.calendarId);
   if(!cal)throw Error('Diary calendar unavailable');
   const active=new Set();
-  for(const e of entries){
-    if(e.end===null||e.end<=e.start)continue;
+  for(const e of calendarSessions_(entries)){
     active.add(e.id);
     const title=String(names.get(e.activity)||'Activity'),marker='Revision diary entry '+e.id;
-    const description=e.note?e.note+'\n\n'+marker:marker;
+    const description=calendarDescription_(e,marker);
     const signature=Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,JSON.stringify([title,e.start,e.end,description])));
     let record=known.get(e.id);
     if(record?.signature===signature)continue;

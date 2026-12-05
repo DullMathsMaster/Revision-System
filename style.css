@@ -21,3 +21,4 @@
   .cell{min-height:56px;align-items:center}
   .session-count{display:block;min-width:1.3rem;padding:0 4px;border-radius:12px;background:var(--pale);color:var(--green);font-size:.74rem;text-align:center}
 }
+.entry-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.entry-actions [data-action="deleteEntry"]{color:#8a3027}
