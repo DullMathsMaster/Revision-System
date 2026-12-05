@@ -109,7 +109,7 @@ function modulePage(){
 }
 function render(){
   if(!data)return;
-  $('#workspace').innerHTML=diary();
+  $('#workspace').innerHTML=diary();updateDial();
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.view===(view==='module'?'modules':view))));
 }
 const field=(label,name,value='',type='text')=>`<label>${label}<input type="${type}" name="${name}" value="${escapeHtml(value)}" required ${type==='text'?'maxlength="100"':''}></label>`;
@@ -135,12 +135,6 @@ function logEntry(id){
         if(e)d.entries[d.entries.findIndex(x=>x.id===id)]=record;else d.entries.push(record);
       });
     });
-}
-async function restore(raw){
-  const incoming=await openVault(raw);
-  const hasContent=data.entries.length||data.cards.length||Object.keys(data.notes).length||data.activities.length!==5||data.activities[0].name!=='Independent study';
-  if(hasContent && !confirm('Replace your synced diary with this backup? Download a copy first if you want to keep both.'))return false;
-  await change(d=>Object.assign(d,incoming));selected=data.timer?.activity||data.activities[0].id;view='day';render();tell('Backup restored.');return true;
 }
 async function action(name,id){
   if(calendarAction(name,id))return;
@@ -169,14 +163,12 @@ async function action(name,id){
   if(name==='again'||name==='got'){
     reveal=false;await change(d=>{const c=d.cards.find(x=>x.id===id);c.reviews++;c.level=name==='again'?0:Math.min(5,c.level+1);c.due=Date.now()+[600000,86400000,259200000,604800000,1209600000,2592000000][c.level]});return;
   }
-  if(name==='export'){const url=URL.createObjectURL(new Blob([await seal(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='revision-diary-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return}
-  if(name==='import'){$('#file').click();return}
 
 }
 async function guard(fn){try{await fn()}catch(e){tell(e.message||'Unable to save the diary.')}}
 $('#admin').href=ADMIN_URL;
 $('#unlock').onsubmit=e=>{e.preventDefault();guard(()=>unlock(e.target.elements.key.value.trim()))};
-$('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dashboard'||adminMode)){view=e.target.dataset.view;calendarMode=view==='dashboard'?'month':'day';render()}};
+$('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dashboard'||adminMode)){view=e.target.dataset.view;calendarMode=view==='dashboard'?'month':'day';render();void synchronize()}};
 $('#lock').onclick=()=>location.reload();
 $('#workspace').onclick=e=>{const b=e.target.closest('[data-action]');if(b)guard(()=>action(b.dataset.action,b.dataset.id))};
 $('#workspace').onchange=e=>guard(async()=>{
@@ -186,7 +178,11 @@ $('#workspace').onchange=e=>guard(async()=>{
     if(data.entries.some(x=>x.end===null))await start(id);
     else {if(data.timer && data.timer.activity!==id)await change(d=>d.timer=null);selected=id;render()}
   }
-  if(e.target.id==='file'&&e.target.files[0])await restore(await e.target.files[0].text());
+  if(e.target.id==='estimate'){
+    const minutes=Number(e.target.value);
+    if(!Number.isInteger(minutes)||minutes<1||minutes>1440){render();throw Error('Enter an estimate between 1 and 1440 minutes.')}
+    const id=selected;await change(d=>{d.activities.find(a=>a.id===id).estimateMinutes=minutes});
+  }
 });
 $('#cancel').onclick=()=>$('#modal').close();
 $('#dialogForm').onsubmit=e=>{e.preventDefault();guard(async()=>{await submitDialog(Object.fromEntries(new FormData(e.target)));$('#modal').close()})};
@@ -200,7 +196,7 @@ setInterval(()=>{
   }
   const el=$('#digits');
   if(!el)return;
-  el.textContent=digits(sessionMs());
+  updateDial();
   const live=$('#workspace [data-running]');
   if(live){const row=dailyEntries().find(e=>e.end===null);if(row)live.textContent=clock(row.from)+' – running · '+duration(row.to-row.from)}
 },1000);

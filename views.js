@@ -26,9 +26,24 @@ function analytics(){
   const segments=amounts.map((x,i)=>{const from=pos;pos+=100*x.ms/sum;return palette[i%palette.length]+' '+from+'% '+pos+'%'}).join(',');
   return `<section class="panel"><h2>Time by activity</h2><div class="distribution"><div class="pie" style="background:${sum?'conic-gradient('+segments+')':'#e4ebe5'}"><span>${duration(sum)}<small>recorded</small></span></div><div class="legend">${amounts.map(({a,ms},i)=>`<div><i style="background:${palette[i%palette.length]}"></i><span>${escapeHtml(a.name)}</span><b>${duration(ms)}</b><small>${Math.round(ms/sum*100)}%</small></div>`).join('')||'<p>No time recorded in this period.</p>'}</div></div></section>`;
 }
+function estimateFor(id){
+  const a=activity(id);
+  return Number(a?.estimateMinutes)||({module:25,break:10,meal:30,sleep:480,other:30}[a?.kind]||25);
+}
+function updateDial(){
+  const dial=$('#dial');if(!dial)return;
+  const elapsed=sessionMs(),target=estimateFor(selected)*60000,difference=target-elapsed;
+  dial.style.setProperty('--progress',Math.min(1,elapsed/target)*360+'deg');
+  dial.classList.toggle('overtime',difference<0);
+  $('#digits').textContent=digits(elapsed);
+  $('#remaining').textContent=difference<0?duration(-difference)+' over estimate':duration(difference)+' remaining';
+}
 function timerPane(){
   const running=data.entries.some(e=>e.end===null);
-  return `<section class="timer"><div><label for="pick">Activity</label><select aria-label="Timer activity" id="pick">${options(selected)}</select></div><div><small>${running?'Running':data.timer?'Paused':'Timer'}</small><div class="digits" id="digits">${digits(sessionMs())}</div></div><div class="actions">${btn(running?'pause':'start',running?'Pause':data.timer?'Resume':'Start timer','class="primary"')}${data.timer?btn('finish','Finish'):''}</div></section>`;
+  return `<section class="timer timer-panel" aria-label="Activity timer"><div class="dial" id="dial"><div class="clockface"><small>${running?'Running':data.timer?'Paused':'Ready'}</small><div class="digits" id="digits">${digits(sessionMs())}</div><span id="remaining"></span></div></div>
+    <div class="timer-controls"><label for="pick">Activity</label><select aria-label="Timer activity" id="pick">${options(selected)}</select>
+    <label for="estimate">Estimated duration</label><div class="estimate-field"><input id="estimate" type="number" min="1" max="1440" step="1" value="${estimateFor(selected)}"><span>minutes</span></div>
+    <div class="actions">${btn(running?'pause':'start',running?'Pause':data.timer?'Resume':'Start timer','class="primary"')}${data.timer?btn('finish','Finish'):''}</div></div></section>`;
 }
 function diary(){
   const admin=view==='dashboard',month=calendarMode==='month';
@@ -37,7 +52,7 @@ function diary(){
   ${admin?analytics():''}
   ${!month?`<section class="panel"><div class="row"><h2>Day timeline</h2>${btn('note',data.notes[selectedDay]?'Edit note':'Add note')}</div>${entriesHtml(dailyEntries())}${data.notes[selectedDay]?`<p class="note">${escapeHtml(data.notes[selectedDay])}</p>`:''}</section>`:''}
   <section class="panel"><div class="row"><h2>Revision cards</h2>${btn('library',showLibrary?'Close':'Browse modules')}</div>${showLibrary?`<div class="modulelist">${data.activities.filter(a=>a.kind==='module').map(a=>btn('module',escapeHtml(a.name),`data-id="${a.id}" aria-pressed="${activeModule===a.id}"`)).join(' ')} ${btn('addModule','Add module')}</div>${activeModule?modulePage():''}`:''}</section>
-  <details class="extras"><summary>Sync details and backup</summary><p>Your diary syncs when online. Open each older device once to bring its saved modules across.</p>${btn('retry','Sync now')} ${btn('export','Download backup')} ${btn('import','Restore file')} ${syncMessage==='Sync conflict'?btn('resolve','Keep this device’s conflicting edits'):''}<input hidden id="file" type="file" accept=".json,application/json"></details>`;
+${syncMessage==='Sync conflict'?btn('resolve','Resolve conflicting edits'):''}`;
 }
 function calendarAction(name,id){
   if(name==='prev'||name==='next'){

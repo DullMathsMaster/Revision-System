@@ -5,7 +5,7 @@ function mergeDiary(base,local,remote,preferLocal=false){
     if(same(left,right)||same(right,old))return left;
     if(same(left,old))return right;
     if(preferLocal)return left;
-    throw Error('Two devices edited the same record. Resolve the conflict under Sync details.');
+    throw Error('Two devices edited the same record. Resolve the conflict using Resolve conflicting edits.');
   }
   const merged=structuredClone(remote);
   for(const collection of ['activities','entries','cards']){
@@ -24,7 +24,7 @@ function mergeDiary(base,local,remote,preferLocal=false){
   merged.timer=choose(base.timer,local.timer,remote.timer);
   const open=merged.entries.filter(e=>e.end===null).sort((a,b)=>a.start-b.start);
   if(open.length>1){
-    if(!preferLocal)throw Error('Two devices started timers. Resolve the conflict under Sync details.');
+    if(!preferLocal)throw Error('Two devices started timers. Resolve the conflict using Resolve conflicting edits.');
     open.slice(0,-1).forEach((e,i)=>{e.end=open[i+1].start});
     const last=open.at(-1);merged.timer={id:last.session,activity:last.activity};
   }
@@ -60,7 +60,7 @@ function ownerBridge(){
 }
 async function rpc(action,fields={}){
   if(!CLOUD_URL)return (await ownerBridge())(action,fields);
-  const response=await fetch(CLOUD_URL,{method:'POST',body:JSON.stringify({action,token,...fields}),credentials:'omit',signal:AbortSignal.timeout(25000)});
+  const response=await fetch(CLOUD_URL,{method:'POST',body:JSON.stringify({action,token,...fields}),credentials:'omit',signal:AbortSignal.timeout(65000)});
   if(!response.ok)throw Error('Google sync is unavailable.');
   const result=await response.json();if(result.error)throw Error(result.error);return result;
 }
@@ -68,7 +68,12 @@ async function syncOnce(preferLocal){
   const baseKey=storage+'.base';
   const savedBase=JSON.parse(localStorage.getItem(baseKey)||'null');
   const state=await rpc('info');
-  if(savedBase?.rev===state.rev && savedBase.raw===localStorage.getItem(storage)){syncStatus('Synced');return}
+  if(savedBase?.rev===state.rev && savedBase.raw===localStorage.getItem(storage)){
+    if(state.googleEnabled && state.googleRevision!==state.rev){
+      await rpc('project',{rev:state.rev,diary:await openVault(savedBase.raw)});
+    }
+    syncStatus(state.googleEnabled?'Synced':'Diary synced · Google setup pending');return;
+  }
   const remote=await rpc('read');
   const right=remote.data?await openVault(remote.data):fresh();
   const base=savedBase?.raw?await openVault(savedBase.raw):fresh();
@@ -93,7 +98,8 @@ async function syncOnce(preferLocal){
     if(data.timer)selected=data.timer.activity;
     if(redraw)render();
   });
-  syncStatus(needsSync?'Syncing…':'Synced');
+  if(state.googleEnabled && state.googleRevision!==rev)await rpc('project',{rev,diary:merged});
+  syncStatus(needsSync?'Syncing…':state.googleEnabled?'Synced':'Diary synced · Google setup pending');
 }
 function synchronize(preferLocal=false){
   if(!data)return;
