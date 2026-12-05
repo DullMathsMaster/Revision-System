@@ -79,9 +79,8 @@ function closeSegment(d,now){
   const open=d.entries.find(e=>e.end===null);
   if(open) open.end=Math.max(open.start,now);
 }
-async function start(id){
+async function start(id,now=Date.now()){
   await change(d=>{
-    const now=Date.now();
     if(d.entries.some(e=>e.end===null && e.activity===id))return;
     closeSegment(d,now);
     if(!d.timer || d.timer.activity!==id) d.timer={id:uid(),activity:id};
@@ -94,7 +93,7 @@ function tile(a,action,sub){
   return `<button class="tile" style="--accent:${colors[a.kind]||colors.other}" data-action="${action}" data-id="${a.id}"><strong>${escapeHtml(a.name)}</strong><small>${sub}</small></button>`;
 }
 function entriesHtml(rows){
-  return rows.map(e=>`<div class="entry"><div><strong>${escapeHtml(activity(e.activity).name)}</strong><small ${e.end===null?"data-running":""}>${clock(e.from)} – ${e.end===null && selectedDay===day()?'running':clock(e.to)} · ${duration(e.to-e.from)}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>${e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${escapeHtml(activity(e.activity).name)} entry"`):''}</div>`).join('')||'<p class="empty">No time recorded for this day yet.</p>';
+  return rows.map(e=>`<div class="entry"><div><strong>${escapeHtml(activity(e.activity).name)}</strong><small ${e.end===null?"data-running":""}>${clock(e.from)} – ${e.end===null && selectedDay===day()?'running':clock(e.to)} · ${duration(e.to-e.from)}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>${e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${escapeHtml(activity(e.activity).name)} entry"`):btn('switch','Switch activity')}</div>`).join('')||'<p class="empty">No time recorded for this day yet.</p>';
 }
 function modulePage(){
   const a=activity(moduleId);const cards=data.cards.filter(c=>c.module===a.id);
@@ -112,22 +111,22 @@ function render(){
   $('#workspace').innerHTML=diary();updateDial();
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.view===(view==='module'?'modules':view))));
 }
-const field=(label,name,value='',type='text')=>`<label>${label}<input type="${type}" name="${name}" value="${escapeHtml(value)}" required ${type==='text'?'maxlength="100"':''}></label>`;
+const field=(label,name,value='',type='text')=>`<label>${label}<input type="${type}" name="${name}" value="${escapeHtml(value)}" required ${type==='datetime-local'?'step="any"':''} ${type==='text'?'maxlength="100"':''}></label>`;
 const area=(label,name,value,required=true)=>`<label>${label}<textarea name="${name}" maxlength="6000" ${required?'required':''}>${escapeHtml(value)}</textarea></label>`;
-const localDate=n=>day(new Date(n))+'T'+clock(n);
+const localDate=n=>day(new Date(n))+'T'+new Date(n).toTimeString().slice(0,8);
 let submitDialog;
 function dialog(title,fields,save){
-  $('#dialogTitle').textContent=title;$('#fields').innerHTML=fields;
+  $('#dialogForm .primary').textContent='Save';$('#dialogTitle').textContent=title;$('#fields').innerHTML=fields;
   submitDialog=save;$('#modal').showModal();
 }
 function logEntry(id){
   const e=data.entries.find(e=>e.id===id);
   const end=e?.end??Math.min(Date.now(),+new Date(selectedDay+'T23:59:00'));
   dialog(e?'Edit entry':'Log time',`<label>Activity<select name="activity" aria-label="Activity">${options(e?.activity||selected)}</select></label>`+
-    field('From','start',localDate(e?.start??end-1800000),'datetime-local')+field('Until','end',localDate(end),'datetime-local')+area('Note','note',e?.note||'',false),
+    field('From','start',e?localDate(e.start):'','datetime-local')+field('Until','end',localDate(end),'datetime-local')+area('Note','note',e?.note||'',false),
     async f=>{
-      const start=e && f.start===localDate(e.start)?e.start:+new Date(f.start);
-      const end=e && f.end===localDate(e.end)?e.end:+new Date(f.end);
+      const start=e && +new Date(f.start)===+new Date(localDate(e.start))?e.start:+new Date(f.start);
+      const end=e && +new Date(f.end)===+new Date(localDate(e.end))?e.end:+new Date(f.end);
       if(!(end>start) || end>Date.now())throw Error('Choose an end after the start and in the past.');
       await change(d=>{
         if(d.entries.some(x=>x.id!==id && start<(x.end??Infinity) && end>x.start))throw Error('This overlaps another recorded activity.');
@@ -141,7 +140,14 @@ async function action(name,id){
   if(name==='retry'){await synchronize();render();return}
   if(name==='resolve'){if(confirm('Use this device for conflicting records and retain other changes from both devices?'))await synchronize(true);render();return}
   if(name==='start'||name==='track'){selected=id||selected;await start(selected);return}
-  if(name==='pause'||name==='finish'){await change(d=>{closeSegment(d,Date.now());if(name==='finish')d.timer=null});return}
+  if(name==='switch'){
+    const current=data.entries.find(e=>e.end===null);
+    if(!current)return;
+    const choices=data.activities.filter(a=>a.id!==current.activity).map(a=>`<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');
+    dialog('Switch activity',`<p>Finish ${escapeHtml(activity(current.activity).name)} and start timing the next activity now.</p><label>Next activity<select name="next">${choices}</select></label>`,f=>start(f.next));
+    $('#dialogForm .primary').textContent='Switch and start';return;
+  }
+  if(name==='pause'||name==='finish'){const now=Date.now();await change(d=>{closeSegment(d,now);if(name==='finish')d.timer=null});return}
   if(name==='breakdown'){tell(activity(id).name+' · '+duration(total(dailyEntries().filter(e=>e.activity===id))));return}
   if(name==='log'||name==='editEntry'){logEntry(id);return}
   if(name==='note'){dialog('Daily reflection',area('Reflection','note',data.notes[selectedDay]||'',false),f=>change(d=>d.notes[selectedDay]=f.note.trim()));return}
