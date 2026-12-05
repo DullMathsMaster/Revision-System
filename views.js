@@ -43,13 +43,13 @@ function updateDial(){
 function timerPane(){
   const running=data.entries.some(e=>e.end===null);
   return `<section class="timer timer-panel" aria-label="Activity timer"><div class="dial" id="dial"><div class="clockface"><small>${running?'Running':data.timer?'Paused':'Ready'}</small><div class="digits" id="digits">${digits(sessionMs())}</div><span id="remaining"></span></div></div>
-    <div class="timer-controls"><label for="pick">Activity</label><select aria-label="Timer activity" id="pick">${options(selected)}</select>
+    <div class="timer-controls"><label for="pick">Activity</label><select aria-label="Timer activity" id="pick">${options(selected)}${addActivityOption}</select>
     <label for="estimate">Estimated duration</label><div class="estimate-field"><input id="estimate" type="number" min="1" max="1440" step="1" value="${estimateFor(selected)}"><span>minutes</span></div>
     <div class="actions">${btn(running?'pause':'start',running?'Pause':data.timer?'Resume':'Start timer','class="primary"')}${data.timer?btn('finish','Finish'):''}</div></div></section>`;
 }
 function diary(){
   const admin=view==='dashboard',month=calendarMode==='month';
-  return `<div class="pagehead"><h1>${admin?'Dashboard':'Quick entry'}</h1><div>${btn('addActivity','Add activity')} ${btn('log','Log time','class="primary"')}</div></div>
+  return `<div class="pagehead"><h1>${admin?'Dashboard':'Quick entry'}</h1><div>${btn('log','Log time','class="primary"')}</div></div>
   ${admin?'':timerPane()}${heading()}${month?calendar():''}
   ${admin?analytics():''}
   ${!month?`<section class="panel"><div class="row"><h2>Day timeline</h2>${btn('note',data.notes[selectedDay]?'Edit note':'Add note')}</div>${entriesHtml(dailyEntries())}${data.notes[selectedDay]?`<p class="note">${escapeHtml(data.notes[selectedDay])}</p>`:''}</section>`:''}

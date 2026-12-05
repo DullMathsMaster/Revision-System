@@ -22,3 +22,9 @@
   .session-count{display:block;min-width:1.3rem;padding:0 4px;border-radius:12px;background:var(--pale);color:var(--green);font-size:.74rem;text-align:center}
 }
 .entry-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.entry-actions [data-action="deleteEntry"]{color:#8a3027}
+
+.entry-menu{position:relative;flex:none}
+.entry-menu summary{list-style:none;border:1px solid var(--line);border-radius:6px;min-width:44px;min-height:44px;display:grid;place-items:center}
+.entry-menu summary::-webkit-details-marker{display:none}
+.entry-menu .entry-actions{position:absolute;right:0;top:100%;z-index:2;min-width:116px;padding:4px;background:white;border:1px solid var(--line);border-radius:6px;box-shadow:0 4px 14px #20332920;display:grid}
+.entry-menu .entry-actions button{text-align:left;border:0}

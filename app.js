@@ -109,22 +109,22 @@ function entryTiming(rows){
   const running=last.end===null && selectedDay===day();
   return `${clock(first.from)} – ${running?'running':clock(last.to)} · ${duration(total(rows))}${rows.length>1?' active':''}`;
 }
-function entryHtml(e,showActivity=true){
+function entryHtml(e){
   const name=escapeHtml(activity(e.activity).name);
   const edit=e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${name} entry"`):btn('switch','Switch activity');
   const remove=e.end!==null?btn('deleteEntry','Delete',`data-id="${e.id}" aria-label="Delete ${name} entry"`):'';
   const live=e.end===null?'data-running="segment"':'';
-  return `<div class="entry"><div>${showActivity?`<strong>${name}</strong>`:''}<small ${live}>${entryTiming([e])}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div><div class="entry-actions">${edit}${remove}</div></div>`;
+  return `<div class="entry"><div><small ${live}>${entryTiming([e])}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>
+    <details class="entry-menu"><summary aria-label="Actions for ${name} at ${clock(e.from)}">☰</summary><div class="entry-actions">${edit}${remove}</div></details></div>`;
 }
 function entriesHtml(rows){
   return groupSessions(rows).map(group=>{
-    if(group.length===1)return entryHtml(group[0]);
     const first=group[0],running=group.at(-1).end===null;
     return `<details class="session" data-session="${first.id}">
       <summary><span><strong>${escapeHtml(activity(first.activity).name)}</strong>
       <small ${running?'data-running="session"':''}>${entryTiming(group)}</small></span>
-      <small>${group.length} segments</small></summary>
-      <div class="segments">${group.map(e=>entryHtml(e,false)).join('')}</div>
+      <small>${group.length} ${group.length===1?'segment':'segments'}</small></summary>
+      <div class="segments">${group.map(entryHtml).join('')}</div>
     </details>`;
   }).join('')||'<p class="empty">No time recorded for this day yet.</p>';
 }
@@ -152,12 +152,21 @@ const localDate=n=>day(new Date(n))+'T'+new Date(n).toTimeString().slice(0,8);
 let submitDialog;
 function dialog(title,fields,save){
   $('#dialogForm .primary').textContent='Save';$('#dialogTitle').textContent=title;$('#fields').innerHTML=fields;
+  const newActivity=$('#newActivityFields input');if(newActivity)newActivity.disabled=true;
   submitDialog=save;$('#modal').showModal();
+}
+const addActivityOption='<option value="+new">+ Add activity…</option>';
+function addActivity(d,name,kind){
+  const label=String(name||'').trim();
+  if(!label || d.activities.some(a=>a.name.toLowerCase()===label.toLowerCase()))throw Error('Enter a unique activity name.');
+  const id=uid();
+  d.activities.push({id,name:label,kind});
+  return id;
 }
 function logEntry(id){
   const e=data.entries.find(e=>e.id===id);
   const end=e?.end??Math.min(Date.now(),+new Date(selectedDay+'T23:59:00'));
-  dialog(e?'Edit entry':'Log time',`<label>Activity<select name="activity" aria-label="Activity">${options(e?.activity||selected)}</select></label>`+
+  dialog(e?'Edit entry':'Log time',`<label>Activity<select name="activity" aria-label="Activity">${options(e?.activity||selected)}${addActivityOption}</select></label><div id="newActivityFields" hidden>${field('New activity name','newActivity')}</div>`+
     field('From','start',e?localDate(e.start):'','datetime-local')+field('Until','end',localDate(end),'datetime-local')+area('Note','note',e?.note||'',false),
     async f=>{
       const start=e && +new Date(f.start)===+new Date(localDate(e.start))?e.start:+new Date(f.start);
@@ -165,7 +174,11 @@ function logEntry(id){
       if(!(end>start) || end>Date.now())throw Error('Choose an end after the start and in the past.');
       await change(d=>{
         if(d.entries.some(x=>x.id!==id && start<(x.end??Infinity) && end>x.start))throw Error('This overlaps another recorded activity.');
-        const record={id:id||uid(),session:e?.session||uid(),activity:f.activity,start,end,note:f.note.trim()};
+        const activityId=f.activity==='+new'?addActivity(d,f.newActivity,'other'):f.activity;
+        const previous=d.entries.filter(x=>x.id!==id && x.start<start).sort((a,b)=>b.start-a.start)[0];
+        const consecutive=previous?.end===start && previous.activity===activityId;
+        const session=e?.session||(consecutive?previous.session:null)||uid();
+        const record={id:id||uid(),session,activity:activityId,start,end,note:f.note.trim()};
         if(e)d.entries[d.entries.findIndex(x=>x.id===id)]=record;else d.entries.push(record);
       });
     });
@@ -196,11 +209,9 @@ async function action(name,id){
     $('#dialogForm .primary').textContent='Delete entry';return;
   }
   if(name==='note'){dialog('Daily reflection',area('Reflection','note',data.notes[selectedDay]||'',false),f=>change(d=>d.notes[selectedDay]=f.note.trim()));return}
-  if(name==='addModule'||name==='addActivity'){
-    dialog(name==='addModule'?'Add module':'Add activity',field('Name','name')+(name==='addModule'?'':'<label>Type<select name="kind"><option value="module">University module</option><option value="other">Personal activity</option><option value="break">Break</option><option value="meal">Meal</option><option value="sleep">Sleep</option></select></label>'),f=>change(d=>{
-      const label=f.name.trim();if(!label || d.activities.some(a=>a.name.toLowerCase()===label.toLowerCase()))throw Error('Enter a unique name.');
-      d.activities.push({id:uid(),name:label,kind:f.kind||'module'});
-    }));return;
+  if(name==='addModule'){
+    dialog('Add module',field('Name','name'),f=>change(d=>{addActivity(d,f.name,'module')}));
+    return;
   }
   if(name==='rename'){dialog('Rename module',field('Name','name',activity(moduleId).name),f=>change(d=>{if(!f.name.trim())throw Error('Enter a module name.');d.activities.find(a=>a.id===moduleId).name=f.name.trim()}));return}
   if(name==='addCard'||name==='editCard'){
@@ -221,13 +232,21 @@ $('#admin').href=ADMIN_URL;
 $('#unlock').onsubmit=e=>{e.preventDefault();guard(()=>unlock(e.target.elements.key.value.trim()))};
 $('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dashboard'||adminMode)){view=e.target.dataset.view;calendarMode=view==='dashboard'?'month':'day';render();void synchronize()}};
 $('#lock').onclick=()=>location.reload();
-$('#workspace').onclick=e=>{const b=e.target.closest('[data-action]');if(b)guard(()=>action(b.dataset.action,b.dataset.id))};
+$('#workspace').onclick=e=>{const b=e.target.closest('[data-action]');if(b){const menu=b.closest('.entry-menu');if(menu)menu.open=false;guard(()=>action(b.dataset.action,b.dataset.id))}};
 $('#workspace').onchange=e=>guard(async()=>{
   if(e.target.id==='date'&&e.target.value){selectedDay=e.target.value;render()}
   if(e.target.id==='pick'){
     const id=e.target.value;
-    if(data.entries.some(x=>x.end===null))await start(id);
-    else {if(data.timer && data.timer.activity!==id)await change(d=>d.timer=null);selected=id;render()}
+    if(id==='+new'){
+      e.target.value=selected;
+      dialog('Add activity',field('Name','name'),async f=>{
+        let newId;
+        await change(d=>{newId=addActivity(d,f.name,'other')});
+        await selectActivity(newId);
+      });
+    }else{
+      await selectActivity(id);
+    }
   }
   if(e.target.id==='estimate'){
     const minutes=Number(e.target.value);
@@ -235,6 +254,18 @@ $('#workspace').onchange=e=>guard(async()=>{
     const id=selected;await change(d=>{d.activities.find(a=>a.id===id).estimateMinutes=minutes});
   }
 });
+async function selectActivity(id){
+  if(data.entries.some(x=>x.end===null)){await start(id);return}
+  if(data.timer && data.timer.activity!==id)await change(d=>d.timer=null);
+  selected=id;render();
+}
+$('#dialogForm').onchange=e=>{
+  const wrapper=$('#newActivityFields');
+  if(!wrapper||e.target.name!=='activity')return;
+  wrapper.hidden=e.target.value!=='+new';
+  const input=wrapper.querySelector('input');input.disabled=wrapper.hidden;
+  if(!wrapper.hidden)input.focus();
+};
 $('#cancel').onclick=()=>$('#modal').close();
 $('#dialogForm').onsubmit=e=>{e.preventDefault();guard(async()=>{await submitDialog(Object.fromEntries(new FormData(e.target)));$('#modal').close()})};
 window.addEventListener('storage',e=>{if(e.key===storage&&data)guard(async()=>{await navigator.locks.request(storage,async()=>{const raw=localStorage.getItem(storage);if(!raw){location.reload();return}data=await openVault(raw);snapshot=raw;selected=data.timer?.activity||selected;render()})})});
