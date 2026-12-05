@@ -13,9 +13,11 @@ function calendar(){
   let html='';
   for(let i=0;i<(first.getDay()+6)%7;i++)html+='<span class="blank"></span>';
   for(let i=1;i<=end.getDate();i++){
-    const d=new Date(first);d.setDate(i);const key=day(d),rows=dailyEntries(key);
-    const preview=rows.slice(0,2).map(e=>`<small>${clock(e.from)} ${escapeHtml(activity(e.activity).name)}</small>`).join('');
-    html+=`<button class="cell ${key===day()?'current':''}" data-action="dateCell" data-id="${key}" aria-label="${key}, ${rows.length} entries"><b>${i}</b>${preview}${rows.length>2?`<small>+${rows.length-2} more</small>`:''}${rows.length?`<i class="dot"></i>`:''}</button>`;
+    const d=new Date(first);d.setDate(i);
+    const key=day(d),sessions=groupSessions(dailyEntries(key));
+    const preview=sessions.slice(0,2).map(([first])=>`<small>${clock(first.from)} ${escapeHtml(activity(first.activity).name)}</small>`).join('');
+    const count=sessions.length;
+    html+=`<button class="cell ${key===day()?'current':''}" data-action="dateCell" data-id="${key}" aria-label="${key}, ${count} ${count===1?'session':'sessions'}"><b>${i}</b>${preview}${count>2?`<small>+${count-2} more</small>`:''}${count?`<span class="session-count" aria-hidden="true">${count}</span>`:''}</button>`;
   }
   return `<div class="calendar">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(w=>'<span class="weekday">'+w+'</span>').join('')}${html}</div>`;
 }

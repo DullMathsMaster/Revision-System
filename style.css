@@ -5,3 +5,19 @@
 .clockface small{margin:0;color:#465d4c}.clockface .digits{font:600 clamp(2.25rem,5.5vw,3.9rem)/1.1 system-ui;font-variant-numeric:tabular-nums;letter-spacing:-.055em}.clockface span{font-size:.92rem;color:#536459}
 .timer-controls label{font-size:.92rem;margin:0 0 6px}.timer-controls select{width:100%;margin-bottom:18px}.estimate-field{display:flex;align-items:center;gap:8px;color:#536459}.estimate-field input{width:6rem}.timer-controls .actions{margin:20px 0 0}.timer-controls .primary{min-width:8rem}
 @media(max-width:560px){.timer-panel{grid-template-columns:1fr;gap:18px}.dial{width:min(70vw,260px);margin:auto}.timer-controls{width:min(100%,330px);margin:auto}.timer-controls .actions button{flex:1}.clockface .digits{font-size:clamp(2.35rem,10vw,3rem)}}
+
+.session{border-top:1px solid var(--line)}
+.session summary{display:flex;align-items:center;gap:10px;padding:12px 0;list-style:none}
+.session summary::-webkit-details-marker{display:none}
+.session summary::before{content:"›";font-weight:700;color:var(--green);flex:none}
+.session[open] summary::before{transform:rotate(90deg)}
+.session summary span{flex:1;min-width:0;overflow-wrap:anywhere}
+.session summary small{display:block}
+.session summary>small{white-space:nowrap}
+.session .segments{padding-left:15px}
+.entry>div{min-width:0;overflow-wrap:anywhere}
+.session-count{display:none}
+@media(max-width:620px){
+  .cell{min-height:56px;align-items:center}
+  .session-count{display:block;min-width:1.3rem;padding:0 4px;border-radius:12px;background:var(--pale);color:var(--green);font-size:.74rem;text-align:center}
+}

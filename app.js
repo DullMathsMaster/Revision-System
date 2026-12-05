@@ -92,8 +92,40 @@ function tile(a,action,sub){
   const colors={module:'#789b82',break:'#c59765',meal:'#bc795b',sleep:'#8583ac',other:'#66959b'};
   return `<button class="tile" style="--accent:${colors[a.kind]||colors.other}" data-action="${action}" data-id="${a.id}"><strong>${escapeHtml(a.name)}</strong><small>${sub}</small></button>`;
 }
+function groupSessions(rows){
+  const groups=[];
+  for(const row of rows){
+    const group=groups.at(-1);
+    if(row.session && group?.[0].session===row.session && group[0].activity===row.activity){
+      group.push(row);
+    }else{
+      groups.push([row]);
+    }
+  }
+  return groups;
+}
+function entryTiming(rows){
+  const first=rows[0],last=rows.at(-1);
+  const running=last.end===null && selectedDay===day();
+  return `${clock(first.from)} – ${running?'running':clock(last.to)} · ${duration(total(rows))}${rows.length>1?' active':''}`;
+}
+function entryHtml(e,showActivity=true){
+  const name=escapeHtml(activity(e.activity).name);
+  const edit=e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${name} entry"`):btn('switch','Switch activity');
+  const live=e.end===null?'data-running="segment"':'';
+  return `<div class="entry"><div>${showActivity?`<strong>${name}</strong>`:''}<small ${live}>${entryTiming([e])}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>${edit}</div>`;
+}
 function entriesHtml(rows){
-  return rows.map(e=>`<div class="entry"><div><strong>${escapeHtml(activity(e.activity).name)}</strong><small ${e.end===null?"data-running":""}>${clock(e.from)} – ${e.end===null && selectedDay===day()?'running':clock(e.to)} · ${duration(e.to-e.from)}</small>${e.note?`<p class="note">${escapeHtml(e.note)}</p>`:''}</div>${e.end!==null?btn('editEntry','Edit',`data-id="${e.id}" aria-label="Edit ${escapeHtml(activity(e.activity).name)} entry"`):btn('switch','Switch activity')}</div>`).join('')||'<p class="empty">No time recorded for this day yet.</p>';
+  return groupSessions(rows).map(group=>{
+    if(group.length===1)return entryHtml(group[0]);
+    const first=group[0],running=group.at(-1).end===null;
+    return `<details class="session" data-session="${first.id}">
+      <summary><span><strong>${escapeHtml(activity(first.activity).name)}</strong>
+      <small ${running?'data-running="session"':''}>${entryTiming(group)}</small></span>
+      <small>${group.length} segments</small></summary>
+      <div class="segments">${group.map(e=>entryHtml(e,false)).join('')}</div>
+    </details>`;
+  }).join('')||'<p class="empty">No time recorded for this day yet.</p>';
 }
 function modulePage(){
   const a=activity(moduleId);const cards=data.cards.filter(c=>c.module===a.id);
@@ -108,7 +140,9 @@ function modulePage(){
 }
 function render(){
   if(!data)return;
+  const expanded=new Set(Array.from(document.querySelectorAll('.session[open]'),el=>el.dataset.session));
   $('#workspace').innerHTML=diary();updateDial();
+  document.querySelectorAll('.session').forEach(el=>{el.open=expanded.has(el.dataset.session)});
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.view===(view==='module'?'modules':view))));
 }
 const field=(label,name,value='',type='text')=>`<label>${label}<input type="${type}" name="${name}" value="${escapeHtml(value)}" required ${type==='datetime-local'?'step="any"':''} ${type==='text'?'maxlength="100"':''}></label>`;
@@ -200,11 +234,14 @@ setInterval(()=>{
     if(selectedDay===lastDay)selectedDay=currentDay;
     lastDay=currentDay;render();
   }
-  const el=$('#digits');
-  if(!el)return;
   updateDial();
-  const live=$('#workspace [data-running]');
-  if(live){const row=dailyEntries().find(e=>e.end===null);if(row)live.textContent=clock(row.from)+' – running · '+duration(row.to-row.from)}
+  const live=document.querySelectorAll('#workspace [data-running]');
+  if(live.length){
+    const group=groupSessions(dailyEntries()).find(rows=>rows.at(-1).end===null);
+    if(group)live.forEach(el=>{
+      el.textContent=entryTiming(el.dataset.running==='session'?group:[group.at(-1)]);
+    });
+  }
 },1000);
 const fromAdmin=new URLSearchParams(location.hash.slice(1)).get('unlock');
 const adminProof=new URLSearchParams(location.hash.slice(1)).get('admin');
