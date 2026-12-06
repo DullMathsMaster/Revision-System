@@ -142,13 +142,13 @@ function modulePage(){
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 function applyDisplaySettings(){
   const {theme='system',fontSize='standard'}=data?.preferences||{};
-  $('#theme').value=theme;
-  $('#fontSize').value=fontSize;
+  if($('#theme')) $('#theme').value=theme;
+  if($('#fontSize')) $('#fontSize').value=fontSize;
   document.documentElement.dataset.theme=theme==='system'?(systemTheme.matches?'dark':'light'):theme;
   document.documentElement.dataset.fontSize=fontSize;
 }
-systemTheme.addEventListener('change',applyDisplaySettings);
-$('#displaySettings').onchange=e=>guard(async()=>{
+systemTheme.addEventListener?.('change',applyDisplaySettings);
+if($('#displaySettings')) $('#displaySettings').onchange=e=>guard(async()=>{
   const {id,value}=e.target;
   if(id!=='theme' && id!=='fontSize')return;
   try{
@@ -269,9 +269,11 @@ async function action(name,id){
 }
 async function guard(fn){try{await fn()}catch(e){tell(e.message||'Unable to save the diary.')}}
 $('#admin').href=ADMIN_URL;
-$('#unlock').onsubmit=e=>{e.preventDefault();guard(()=>unlock(e.target.elements.key.value.trim()))};
+$('#unlock').onsubmit=e=>{e.preventDefault();guard(()=>unlock(e.target.querySelector('input[type=password]').value.trim()))};
+$('#unlock button').disabled=false;
 $('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dashboard'||adminMode)){view=e.target.dataset.view;calendarMode=view==='dashboard'?'month':'day';render();void synchronize()}};
-$('#logout').onclick=()=>location.reload();
+// Cached Pages HTML may still use the old control ID.
+$('#logout, #lock')?.addEventListener('click',()=>location.reload());
 $('#workspace').onclick=e=>{const b=e.target.closest('[data-action]');if(b){const menu=b.closest('.entry-menu');if(menu)menu.open=false;guard(()=>action(b.dataset.action,b.dataset.id))}};
 $('#workspace').onchange=e=>guard(async()=>{
   if(e.target.id==='date'&&e.target.value){selectedDay=e.target.value;render()}
