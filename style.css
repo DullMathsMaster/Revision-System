@@ -28,3 +28,4 @@
 .entry-menu summary::-webkit-details-marker{display:none}
 .entry-menu .entry-actions{position:absolute;right:0;top:100%;z-index:2;min-width:116px;padding:4px;background:white;border:1px solid var(--line);border-radius:6px;box-shadow:0 4px 14px #20332920;display:grid}
 .entry-menu .entry-actions button{text-align:left;border:0}
+.module-tools{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}

@@ -4,10 +4,27 @@ The [diary](https://dullmathsmaster.github.io/Revision-System/) runs on GitHub P
 
 - Set an estimated duration in minutes and start the digital timer. The surrounding ring tracks elapsed time against that estimate and the clock keeps counting when the estimate is exceeded. Pause, resume or finish a session. Use **Log time** for a completed interval, including overnight sleep. Each day displays entries in chronological order.
 - Select **Month** to see dated activity previews. Select a date for its full timeline. The admin chart shows the distribution of recorded time for the selected month or day.
-- Add a university module through **Add activity** or **Revision cards → Browse modules → Add module**. Review cards and module totals in place.
+- Add a university module through **Add module** at the bottom of **Revision cards → Browse modules**. Review cards and module totals in place.
 - The encrypted diary saves locally first and synchronizes on unlock, after edits, on reconnect, and periodically while open. Open a device holding older local records once to merge them. Check the sync status before switching devices. Conflicting edits remain local until resolved using **Resolve conflicting edits**.
 - The live key-protected endpoint supports password-only devices. With only the owner deployment configured, synchronization uses the signed-in Google account in an embedded frame. Browser privacy settings can prevent that frame from using the Google session.
 - With the Sheets/Calendar deployment enabled, the private Revision diary spreadsheet holds the encrypted snapshot plus readable entries, activities, revision cards and reflections. Completed intervals appear in the dedicated Revision diary calendar. Updates flow from the diary to Google. Reopening the dashboard also checks for pending updates.
+
+## Bulk import revision cards
+
+Save a JSON file with a module name and question–answer pairs.
+
+```json
+{
+  "module": "Parallel Scientific Computing",
+  "cards": [
+    {"question": "What is a barrier?", "answer": "A point where workers wait for one another."}
+  ]
+}
+```
+
+Set the `REVISION_DIARY_KEY` environment variable to your personal access key and run `node scripts/import-cards.mjs cards.json` with Node.js 22 or later. Add `--dry-run` to preview what will be added. The importer skips cards already present and preserves their review progress. The imported cards appear after the diary syncs.
+
+To integrate with another Node.js program, import `importCards` from `scripts/import-cards.mjs` and call it with `{ endpoint, accessKey, moduleName, cards }`. It uses the authenticated sync URL in `config.js` and returns the number of cards added and skipped.
 
 ## Deployment
 

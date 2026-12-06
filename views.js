@@ -53,7 +53,7 @@ function diary(){
   ${admin?'':timerPane()}${heading()}${month?calendar():''}
   ${admin?analytics():''}
   ${!month?`<section class="panel"><div class="row"><h2>Day timeline</h2>${btn('note',data.notes[selectedDay]?'Edit note':'Add note')}</div>${entriesHtml(dailyEntries())}${data.notes[selectedDay]?`<p class="note">${escapeHtml(data.notes[selectedDay])}</p>`:''}</section>`:''}
-  <section class="panel"><div class="row"><h2>Revision cards</h2>${btn('library',showLibrary?'Close':'Browse modules')}</div>${showLibrary?`<div class="modulelist">${data.activities.filter(a=>a.kind==='module').map(a=>btn('module',escapeHtml(a.name),`data-id="${a.id}" aria-pressed="${activeModule===a.id}"`)).join(' ')} ${btn('addModule','Add module')}</div>${activeModule?modulePage():''}`:''}</section>
+  <section class="panel"><div class="row"><h2>Revision cards</h2>${btn('library',showLibrary?'Close':'Browse modules')}</div>${showLibrary?`<div class="modulelist">${data.activities.filter(a=>a.kind==='module').map(a=>btn('module',escapeHtml(a.name),`data-id="${a.id}" aria-pressed="${activeModule===a.id}"`)).join(' ')}</div>${activeModule?modulePage():''}<div class="module-tools">${btn('addModule','Add module')}</div>`:''}</section>
 ${syncMessage==='Sync conflict'?btn('resolve','Resolve conflicting edits'):''}`;
 }
 function calendarAction(name,id){
@@ -61,7 +61,7 @@ function calendarAction(name,id){
     const d=monthDate(),step=name==='prev'?-1:1;
     if(calendarMode==='month'){d.setDate(1);d.setMonth(d.getMonth()+step)}else d.setDate(d.getDate()+step);
     selectedDay=day(d);
-  }else if(name==='today')selectedDay=day();
+  }else if(name==='today'){selectedDay=day();calendarMode='day'}
   else if(name==='showDay'||name==='showMonth')calendarMode=name==='showDay'?'day':'month';
   else if(name==='dateCell'){selectedDay=id;calendarMode='day'}
   else if(name==='library')showLibrary=!showLibrary;
