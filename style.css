@@ -77,3 +77,8 @@
 [data-theme="colourful"] .weekday{background:#e8dcfa}
 [data-theme="colourful"] .panel:nth-of-type(even){border-color:#88beb2}
 @media(max-width:450px){#nav{position:relative}.display-settings{position:static}.settings-menu{left:0;right:auto;min-width:8rem}.legend>div{grid-template-columns:10px minmax(0,1fr) auto auto}.legend span{overflow-wrap:anywhere}}
+
+.diary-status{display:flex;align-items:center;gap:9px;min-width:0}
+.diary-icon{width:1.5rem;height:1.5rem;color:var(--green);flex:none}
+.icon-button{min-width:44px;min-height:44px;display:grid;place-items:center;padding:6px}
+.icon-button svg{width:1.25rem;height:1.25rem}

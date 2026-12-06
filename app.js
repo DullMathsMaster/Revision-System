@@ -271,7 +271,7 @@ async function guard(fn){try{await fn()}catch(e){tell(e.message||'Unable to save
 $('#admin').href=ADMIN_URL;
 $('#unlock').onsubmit=e=>{e.preventDefault();guard(()=>unlock(e.target.elements.key.value.trim()))};
 $('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dashboard'||adminMode)){view=e.target.dataset.view;calendarMode=view==='dashboard'?'month':'day';render();void synchronize()}};
-$('#lock').onclick=()=>location.reload();
+$('#logout').onclick=()=>location.reload();
 $('#workspace').onclick=e=>{const b=e.target.closest('[data-action]');if(b){const menu=b.closest('.entry-menu');if(menu)menu.open=false;guard(()=>action(b.dataset.action,b.dataset.id))}};
 $('#workspace').onchange=e=>guard(async()=>{
   if(e.target.id==='date'&&e.target.value){selectedDay=e.target.value;render()}

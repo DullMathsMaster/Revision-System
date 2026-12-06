@@ -1,8 +1,13 @@
 <!doctype html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>Revision diary</title><link rel="stylesheet" href="style.css?v=12"><script defer src="config.js?v=5"></script><script defer src="sync.js?v=6"></script><script defer src="views.js?v=11"></script><script defer src="app.js?v=12"></script></head><body>
-<header><strong>Revision diary</strong><nav id="nav" hidden><button data-view="day">Quick entry</button><button id="dashboardTab" data-view="dashboard" hidden>Dashboard</button><span id="sync" role="status"></span><details id="displaySettings" class="display-settings"><summary>Settings</summary><div class="settings-menu">
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>Revision diary</title><link rel="stylesheet" href="style.css?v=13"><script defer src="config.js?v=5"></script><script defer src="sync.js?v=6"></script><script defer src="views.js?v=11"></script><script defer src="app.js?v=13"></script></head><body>
+<header><div class="diary-status">
+<svg class="diary-icon" role="img" aria-label="Revision diary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v18m4-13h5m-5 4h5m-5 4h3"/></svg>
+<span id="sync" role="status"></span>
+</div><nav id="nav" hidden><button data-view="day">Quick entry</button><button id="dashboardTab" data-view="dashboard" hidden>Dashboard</button><details id="displaySettings" class="display-settings"><summary>Settings</summary><div class="settings-menu">
 <label for="theme">Theme</label><select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option><option value="black">Pure black</option><option value="colourful">Colourful</option><option value="paper">Warm paper</option></select>
 <label for="fontSize">Font size</label><select id="fontSize"><option value="standard">Standard</option><option value="large">Large</option><option value="extra-large">Extra large</option></select>
-</div></details><button id="lock">Lock</button></nav></header>
+</div></details><button type="button" id="logout" class="icon-button" aria-label="Log out" title="Log out">
+<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4v16h6m4-12 4 4-4 4m-5-4h9"/></svg>
+</button></nav></header>
 <main><section id="gate"><h1>Sign in</h1><form id="unlock"><label>Personal access key<input name="key" type="password" autocomplete="current-password" required></label><button class="primary">Open quick entry</button></form><a id="admin" rel="noreferrer">Open Google admin dashboard</a></section><section id="workspace" hidden></section><p role="status" id="status"></p></main>
 <dialog id="modal"><form id="dialogForm"><h2 id="dialogTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Save</button></div></form></dialog></body></html>
