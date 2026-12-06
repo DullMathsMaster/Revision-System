@@ -40,7 +40,20 @@ function mergeDiary(base,local,remote,preferLocal=false){
   return merged;
 }
 let inFlight, needsSync=false, syncMessage='Connecting…';
-function syncStatus(text){syncMessage=text;document.querySelector('#sync').textContent=text}
+function syncStatus(text){
+  syncMessage=text;
+  const status=document.querySelector('#sync');
+  const state=text==='Synced'?'done':text==='Syncing…'?'busy':'warning';
+  const icons={
+    done:'<circle cx="12" cy="12" r="9"/><path d="m7.5 12 3 3 6-6"/>',
+    busy:'<path d="M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6M21 14a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/>',
+    warning:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.2"/>'
+  };
+  status.dataset.state=state;
+  status.title=text;
+  status.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+icons[state]+'</svg><span></span>';
+  status.lastElementChild.textContent=text;
+}
 let bridgePromise;
 function ownerBridge(){
   if(bridgePromise)return bridgePromise;

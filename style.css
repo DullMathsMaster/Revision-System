@@ -62,17 +62,17 @@
   --button:#734827;--button-border:#734827;--hover:#ead4b6;--muted:#64513d;
   --clock:#fff2dd;--track:#dbc3a7;--overtime:#98533c;--danger:#903626;
 }
-:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"])
+:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"],[data-theme="hud"])
   :is(header,button,input,select,textarea,.panel,.timer,:where(#gate),dialog,.weekday,.blank,.cell,.pie span,.entry-menu .entry-actions){background:var(--surface);border-color:var(--line)}
-:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"])
+:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"],[data-theme="hud"])
   :is(.primary,[aria-current=true],[aria-pressed=true],.cell.current b){background:var(--button);color:white;border-color:var(--button-border)}
-:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"]) button:hover{background:var(--hover);color:inherit}
-:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"])
+:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"],[data-theme="hud"]) button:hover{background:var(--hover);color:inherit}
+:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"],[data-theme="hud"])
   :is(small,.empty,#sync,.extras p,.clockface span,.clockface small,.estimate-field){color:var(--muted)}
-:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"]) .clockface{background:var(--clock)}
-:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"]) .dial{background:conic-gradient(var(--green) var(--progress,0deg),var(--track) 0)}
-:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"]) .dial.overtime{background:var(--overtime)}
-:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"]) .entry-actions [data-action="deleteEntry"]{color:var(--danger)}
+:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"],[data-theme="hud"]) .clockface{background:var(--clock)}
+:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"],[data-theme="hud"]) .dial{background:conic-gradient(var(--green) var(--progress,0deg),var(--track) 0)}
+:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"],[data-theme="hud"]) .dial.overtime{background:var(--overtime)}
+:is([data-theme="dark"],[data-theme="black"],[data-theme="colourful"],[data-theme="paper"],[data-theme="hud"]) .entry-actions [data-action="deleteEntry"]{color:var(--danger)}
 [data-theme="colourful"] .timer.timer-panel{background:#f8efff}
 [data-theme="colourful"] .weekday{background:#e8dcfa}
 [data-theme="colourful"] .panel:nth-of-type(even){border-color:#88beb2}
@@ -82,3 +82,36 @@
 .diary-icon{width:1.5rem;height:1.5rem;color:var(--green);flex:none}
 .icon-button{min-width:44px;min-height:44px;display:grid;place-items:center;padding:6px}
 .icon-button svg{width:1.25rem;height:1.25rem}
+
+#sync[data-state]{display:inline-flex;align-items:center;gap:5px;color:var(--green)}
+#sync svg{width:21px;height:21px;flex:none}
+#sync:not([data-state="warning"]) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#sync[data-state="warning"]{color:var(--danger,#983512)}
+#sync[data-state="busy"] svg{color:#268de1}
+@media(prefers-reduced-motion:no-preference){
+  #sync[data-state="busy"] svg{animation:sync-spin 1.6s linear infinite}
+}
+@keyframes sync-spin{to{transform:rotate(360deg)}}
+
+:root[data-theme="hud"]{
+  color-scheme:dark;color:#def8ff;--green:#54edff;--line:#216079;--pale:#103244;
+  --surface:#071c2b;--button:#096080;--button-border:#49dcfe;--hover:#14465e;
+  --muted:#a7cede;--clock:#031521;--track:#174157;--overtime:#ffad47;--danger:#ffae79;
+  background:linear-gradient(#38c9ff09 1px,transparent 1px) 0 0/32px 32px,
+    linear-gradient(90deg,#38c9ff09 1px,transparent 1px) 0 0/32px 32px,
+    radial-gradient(ellipse at 50% 0,#10354a,transparent 72%) fixed,#020c16;
+}
+[data-theme="hud"] :is(header,.panel,.timer-panel,dialog,.settings-menu){
+  box-shadow:inset 0 1px #4ceaff44,0 0 18px #009bff10;border-radius:4px
+}
+[data-theme="hud"] :is(h1,h2,.digits){color:var(--green);text-shadow:0 0 14px #19deff55}
+[data-theme="hud"] :is(h1,h2){font-weight:600;letter-spacing:.055em}
+[data-theme="hud"] .dial{position:relative;box-shadow:0 0 0 2px #031521,0 0 0 3px #42d8ff88,0 0 26px #00d5ff36}
+[data-theme="hud"] .dial::before,[data-theme="hud"] .dial::after{
+  content:"";position:absolute;inset:5%;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(#60edff 0 1deg,transparent 1deg 6deg);
+  mask:radial-gradient(closest-side,transparent 94%,black 95%)
+}
+[data-theme="hud"] .dial::after{inset:10%;background:conic-gradient(from 20deg,#ffb458 35deg,transparent 35deg 63deg,#40e6ff 63deg 156deg,transparent 156deg 180deg,#ffb458 180deg 215deg,transparent 215deg 243deg,#40e6ff 243deg 336deg,transparent 336deg);mask:radial-gradient(closest-side,transparent 98%,black 99%)}
+[data-theme="hud"] .dial .clockface{background:radial-gradient(circle,#0b3849,#031521 72%)}
+[data-theme="hud"] .digits{font-family:Consolas,monospace;letter-spacing:-.055em}
