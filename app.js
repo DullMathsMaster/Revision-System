@@ -139,8 +139,27 @@ function modulePage(){
   <section class="panel"><h2>Last seven days</h2>${Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-i);const ms=total(dailyEntries(day(d)).filter(e=>e.activity===a.id));return `<div class="row"><span>${d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})}</span><small>${duration(ms)}</small></div><div class="bar"><i style="width:${Math.min(100,ms/3600000*25)}%"></i></div>`}).join('')}</section></div>
   <section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong>${escapeHtml(c.q)}</strong>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
 }
+const systemTheme=matchMedia('(prefers-color-scheme: dark)');
+function applyDisplaySettings(){
+  const {theme='system',fontSize='standard'}=data?.preferences||{};
+  $('#theme').value=theme;
+  $('#fontSize').value=fontSize;
+  document.documentElement.dataset.theme=theme==='system'?(systemTheme.matches?'dark':'light'):theme;
+  document.documentElement.dataset.fontSize=fontSize;
+}
+systemTheme.addEventListener('change',applyDisplaySettings);
+$('#displaySettings').onchange=e=>guard(async()=>{
+  const {id,value}=e.target;
+  if(id!=='theme' && id!=='fontSize')return;
+  try{
+    await change(d=>{d.preferences={...d.preferences,[id]:value}});
+  }finally{
+    applyDisplaySettings();
+  }
+});
 function render(){
   if(!data)return;
+  applyDisplaySettings();
   const expanded=new Set(Array.from(document.querySelectorAll('.session[open]'),el=>el.dataset.session));
   $('#workspace').innerHTML=diary();updateDial();
   document.querySelectorAll('.session').forEach(el=>{el.open=expanded.has(el.dataset.session)});

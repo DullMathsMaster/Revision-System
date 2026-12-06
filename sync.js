@@ -21,6 +21,15 @@ function mergeDiary(base,local,remote,preferLocal=false){
     const note=choose(base.notes[date],local.notes[date],remote.notes[date]);
     if(note!==undefined)merged.notes[date]=note;
   }
+  const preferences={};
+  for(const field of ['theme','fontSize']){
+    const prior=base.preferences?.[field];
+    const here=local.preferences?.[field];
+    const there=remote.preferences?.[field];
+    const value=here===prior?there:here;
+    if(value!==undefined)preferences[field]=value;
+  }
+  if(Object.keys(preferences).length)merged.preferences=preferences;
   merged.timer=choose(base.timer,local.timer,remote.timer);
   const open=merged.entries.filter(e=>e.end===null).sort((a,b)=>a.start-b.start);
   if(open.length>1){

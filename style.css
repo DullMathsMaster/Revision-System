@@ -28,4 +28,23 @@
 .entry-menu summary::-webkit-details-marker{display:none}
 .entry-menu .entry-actions{position:absolute;right:0;top:100%;z-index:2;min-width:116px;padding:4px;background:white;border:1px solid var(--line);border-radius:6px;box-shadow:0 4px 14px #20332920;display:grid}
 .entry-menu .entry-actions button{text-align:left;border:0}
-.module-tools{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+
+
+.display-settings{position:relative}
+.display-settings summary{list-style:none;border:1px solid #bfcfc2;border-radius:6px;background:var(--surface,white);padding:8px 12px;font-weight:550}
+.display-settings summary::-webkit-details-marker{display:none}
+.display-settings summary::after{content:" ▾"}
+.settings-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:5;min-width:10rem;padding:12px;background:var(--surface,white);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px #20332928}
+.settings-menu label{margin:0 0 4px}.settings-menu select{width:100%}.settings-menu select+label{margin-top:10px}
+:root[data-font-size="large"]{font-size:18px}
+:root[data-font-size="extra-large"]{font-size:20px}
+:root[data-theme="dark"]{color-scheme:dark;color:#e0eee3;background:#142019;--green:#8ac59e;--line:#466052;--pale:#273d30;--surface:#1d2d24}
+[data-theme="dark"] :is(header,button,input,select,textarea,.panel,.timer,#gate,dialog,.weekday,.blank,.cell,.pie span,.entry-menu .entry-actions){background:var(--surface);border-color:var(--line)}
+[data-theme="dark"] :is(.primary,[aria-current=true],[aria-pressed=true],.cell.current b){background:#33694a;color:white;border-color:#659d75}
+[data-theme="dark"] button:hover{background:#395747}
+[data-theme="dark"] :is(small,.empty,#sync,.extras p,.clockface span,.clockface small,.estimate-field){color:#b5caba}
+[data-theme="dark"] .clockface{background:#14251b}
+[data-theme="dark"] .dial{background:conic-gradient(var(--green) var(--progress,0deg),#364e3d 0)}
+[data-theme="dark"] .dial.overtime{background:#b08859}
+[data-theme="dark"] .entry-actions [data-action="deleteEntry"]{color:#ffc0b4}
+@media(max-width:450px){#nav{position:relative}.display-settings{position:static}.settings-menu{left:0;right:auto;min-width:8rem}.legend>div{grid-template-columns:10px minmax(0,1fr) auto auto}.legend span{overflow-wrap:anywhere}}
