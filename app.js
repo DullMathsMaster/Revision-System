@@ -213,6 +213,15 @@ function logEntry(id){
     });
 }
 async function action(name,id){
+  if(name==='markStreak'||name==='unmarkStreak'){
+    if(!editingStreak || !calendarVisible('showStreak') || id>day())return;
+    await change(d=>{
+      d.streakDays??={};
+      if(name==='markStreak')d.streakDays[id]=true;
+      else delete d.streakDays[id];
+    });
+    return;
+  }
   if(calendarAction(name,id))return;
   if(name==='retry'){await synchronize();render();return}
   if(name==='resolve'){if(confirm('Use this device for conflicting records and retain other changes from both devices?'))await synchronize(true);render();return}
@@ -286,6 +295,13 @@ $('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dash
 $('#logout, #lock')?.addEventListener('click',()=>location.reload());
 $('#workspace').onclick=e=>{const b=e.target.closest('[data-action]');if(b){const menu=b.closest('.entry-menu');if(menu)menu.open=false;guard(()=>action(b.dataset.action,b.dataset.id))}};
 $('#workspace').onchange=e=>guard(async()=>{
+  const calendar=e.target.dataset.calendar;
+  if(calendar==='showStreak'||calendar==='showActivities'){
+    const visible=e.target.checked;
+    if(calendar==='showStreak' && !visible)editingStreak=false;
+    await change(d=>{d.preferences={...d.preferences,[calendar]:visible}});
+    return;
+  }
   if(e.target.id==='date'&&e.target.value){selectedDay=e.target.value;render()}
   if(e.target.id==='pick'){
     const id=e.target.value;

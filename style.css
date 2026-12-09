@@ -115,3 +115,11 @@
 [data-theme="hud"] .dial::after{inset:10%;background:conic-gradient(from 20deg,#ffb458 35deg,transparent 35deg 63deg,#40e6ff 63deg 156deg,transparent 156deg 180deg,#ffb458 180deg 215deg,transparent 215deg 243deg,#40e6ff 243deg 336deg,transparent 336deg);mask:radial-gradient(closest-side,transparent 98%,black 99%)}
 [data-theme="hud"] .dial .clockface{background:radial-gradient(circle,#0b3849,#031521 72%)}
 [data-theme="hud"] .digits{font-family:Consolas,monospace;letter-spacing:-.055em}
+
+.calendar-controls{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem;margin:.75rem 0 1rem}
+.calendar-controls label{display:inline-flex;align-items:center;gap:.4rem;margin:0;cursor:pointer}
+.calendar-controls input{width:1.1rem;height:1.1rem;margin:0;accent-color:var(--green)}
+.calendar-controls>span{font-size:.9rem}
+.streak-check{display:inline-grid;place-items:center;background:var(--green);color:var(--surface,white);border-radius:50%;width:1.15rem;height:1.15rem;font-size:.8rem}
+.cell[aria-pressed=true]{background:var(--pale);color:inherit}
+.cell:disabled{opacity:.55;cursor:default}

@@ -22,7 +22,13 @@ function mergeDiary(base,local,remote,preferLocal=false){
     if(note!==undefined)merged.notes[date]=note;
   }
   const preferences={};
-  for(const field of ['theme','fontSize']){
+  if(local.streakDays || remote.streakDays || base.streakDays){
+    merged.streakDays={};
+    for(const date of new Set([...Object.keys(local.streakDays||{}),...Object.keys(remote.streakDays||{})])){
+      if(choose(base.streakDays?.[date],local.streakDays?.[date],remote.streakDays?.[date]))merged.streakDays[date]=true;
+    }
+  }
+  for(const field of ['theme','fontSize','showStreak','showActivities']){
     const prior=base.preferences?.[field];
     const here=local.preferences?.[field];
     const there=remote.preferences?.[field];

@@ -1,6 +1,29 @@
 let calendarMode='day', adminMode=false, activeModule='', showLibrary=false;
 const palette=['#286346','#80ae8d','#b98a51','#657e9d','#9b7994','#639b9e','#9caa61','#ab795e'];
 const monthDate=()=>new Date(selectedDay+'T12:00');
+let editingStreak=false;
+const calendarVisible=key=>data.preferences?.[key]!==false;
+function calendarControls(){
+  const streakVisible=calendarVisible('showStreak');
+  const today=day();
+  const kept=key=>Boolean(data.streakDays?.[key]);
+  const cursor=new Date(today+'T12:00');
+  if(!kept(today))cursor.setDate(cursor.getDate()-1);
+  let count=0;
+  while(kept(day(cursor))){
+    count++;
+    cursor.setDate(cursor.getDate()-1);
+  }
+  function filter(key,label){
+    return `<label><input type="checkbox" data-calendar="${key}" ${calendarVisible(key)?'checked':''}>${label}</label>`;
+  }
+  return `<section class="calendar-controls" aria-label="Calendars">
+    <strong>Calendars</strong>${filter('showActivities','Activities')}${filter('showStreak','Streak')}
+    ${streakVisible?`<span>Current streak · ${count} ${count===1?'day':'days'}</span>
+      ${btn('editStreak',editingStreak?'Done':'Edit streak',`aria-pressed="${editingStreak}"`)}
+      ${editingStreak && !kept(today)?btn('markStreak','Check off today',`data-id="${today}"`):''}`:''}
+  </section>`;
+}
 function prettyDate(d,options){return d.toLocaleDateString('en-GB',options)}
 function heading(){
   const month=calendarMode==='month';
@@ -14,10 +37,13 @@ function calendar(){
   for(let i=0;i<(first.getDay()+6)%7;i++)html+='<span class="blank"></span>';
   for(let i=1;i<=end.getDate();i++){
     const d=new Date(first);d.setDate(i);
-    const key=day(d),sessions=groupSessions(dailyEntries(key));
+    const key=day(d),sessions=calendarVisible('showActivities')?groupSessions(dailyEntries(key)):[];
+    const checked=calendarVisible('showStreak') && Boolean(data.streakDays?.[key]);
+    const edit=editingStreak && calendarVisible('showStreak');
     const preview=sessions.slice(0,2).map(([first])=>`<small>${clock(first.from)} ${escapeHtml(activity(first.activity).name)}</small>`).join('');
     const count=sessions.length;
-    html+=`<button class="cell ${key===day()?'current':''}" data-action="dateCell" data-id="${key}" aria-label="${key}, ${count} ${count===1?'session':'sessions'}"><b>${i}</b>${preview}${count>2?`<small>+${count-2} more</small>`:''}${count?`<span class="session-count" aria-hidden="true">${count}</span>`:''}</button>`;
+    const summary=[key,calendarVisible('showActivities')?`${count} sessions`:'',calendarVisible('showStreak')?(checked?'Streak kept':'Streak unchecked'):''].filter(Boolean).join(', ');
+    html+=`<button class="cell ${key===day()?'current':''}" data-action="${edit?(checked?'unmarkStreak':'markStreak'):'dateCell'}" data-id="${key}" aria-label="${summary}" ${edit?`aria-pressed="${checked}"`:''} ${edit && key>day()?'disabled':''}><b>${i}</b>${checked?'<span class="streak-check" aria-hidden="true">✓</span>':''}${preview}${count>2?`<small>+${count-2} more</small>`:''}${count?`<span class="session-count" aria-hidden="true">${count}</span>`:''}</button>`;
   }
   return `<div class="calendar">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(w=>'<span class="weekday">'+w+'</span>').join('')}${html}</div>`;
 }
@@ -50,9 +76,10 @@ function timerPane(){
 function diary(){
   const admin=view==='dashboard',month=calendarMode==='month';
   return `<div class="pagehead"><h1>${admin?'Dashboard':'Quick entry'}</h1><div>${btn('log','Log time','class="primary"')}</div></div>
-  ${admin?'':timerPane()}${heading()}${month?calendar():''}
-  ${admin?analytics():''}
-  ${!month?`<section class="panel"><div class="row"><h2>Day timeline</h2>${btn('note',data.notes[selectedDay]?'Edit note':'Add note')}</div>${entriesHtml(dailyEntries())}${data.notes[selectedDay]?`<p class="note">${escapeHtml(data.notes[selectedDay])}</p>`:''}</section>`:''}
+  ${admin?'':timerPane()}${heading()}${calendarControls()}${month?calendar():''}
+  ${!month && calendarVisible('showStreak')?`<section class="panel row"><h2>Streak</h2>${editingStreak && selectedDay<=day()?btn(data.streakDays?.[selectedDay]?'unmarkStreak':'markStreak',data.streakDays?.[selectedDay]?'Uncheck day':'Check off day',`data-id="${selectedDay}"`):(data.streakDays?.[selectedDay]?'✓ Kept':'Unchecked')}</section>`:''}
+  ${admin && calendarVisible('showActivities')?analytics():''}
+  ${!month && calendarVisible('showActivities')?`<section class="panel"><div class="row"><h2>Day timeline</h2>${btn('note',data.notes[selectedDay]?'Edit note':'Add note')}</div>${entriesHtml(dailyEntries())}${data.notes[selectedDay]?`<p class="note">${escapeHtml(data.notes[selectedDay])}</p>`:''}</section>`:''}
   <section class="panel"><div class="row"><h2>Revision cards</h2><div class="actions">${showLibrary?btn('addModule','Add module'):''}${btn('library',showLibrary?'Close':'Browse modules')}</div></div>${showLibrary?`<div class="modulelist">${data.activities.filter(a=>a.kind==='module').map(a=>btn('module',escapeHtml(a.name),`data-id="${a.id}" aria-pressed="${activeModule===a.id}"`)).join(' ')}</div>${activeModule && activity(activeModule)?modulePage():''}`:''}</section>
 ${syncMessage==='Sync conflict'?btn('resolve','Resolve conflicting edits'):''}`;
 }
@@ -64,6 +91,7 @@ function calendarAction(name,id){
   }else if(name==='today'){selectedDay=day();calendarMode='day'}
   else if(name==='showDay'||name==='showMonth')calendarMode=name==='showDay'?'day':'month';
   else if(name==='dateCell'){selectedDay=id;calendarMode='day'}
+  else if(name==='editStreak')editingStreak=!editingStreak;
   else if(name==='library')showLibrary=!showLibrary;
   else if(name==='module'){activeModule=activeModule===id?'':id;moduleId=activeModule;reveal=false}
   else return false;
