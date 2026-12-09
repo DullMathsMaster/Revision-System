@@ -120,6 +120,18 @@
 .calendar-controls label{display:inline-flex;align-items:center;gap:.4rem;margin:0;cursor:pointer}
 .calendar-controls input{width:1.1rem;height:1.1rem;margin:0;accent-color:var(--green)}
 .calendar-controls>span{font-size:.9rem}
-.streak-check{display:inline-grid;place-items:center;background:var(--green);color:var(--surface,white);border-radius:50%;width:1.15rem;height:1.15rem;font-size:.8rem}
+.streak-flame{width:1.15rem;height:1.35rem;vertical-align:middle;flex:none;overflow:visible}
+.streak-kept{display:inline-flex;align-items:center;gap:.35rem}
+@media(prefers-reduced-motion:no-preference){
+  .flame-tip,.flame-core{transform-origin:50% 95%}
+  .flame-tip{animation:streak-flicker 1.45s ease-in-out infinite alternate}
+  .flame-core{animation:streak-flicker .94s ease-in-out infinite alternate-reverse}
+  .cell:nth-child(3n) .flame-tip{animation-delay:-.65s}
+}
+@keyframes streak-flicker{
+  0%{transform:rotate(-3deg) scale(.96,1)}
+  55%{transform:rotate(2deg) scale(1.04,.92)}
+  100%{transform:rotate(3deg) scale(.95,1.06)}
+}
 .cell[aria-pressed=true]{background:var(--pale);color:inherit}
 .cell:disabled{opacity:.55;cursor:default}
