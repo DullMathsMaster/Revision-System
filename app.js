@@ -101,24 +101,170 @@ function studyControls(guides,guide,all,filtersOnly=false){
   return filtersOnly?filters:filters+
     '<div class="actions">'+['Review','Practice','Notes','Library'].filter(p=>p!=='Notes'||guide?.sections.length).map(p=>btn('studyPage',p,'data-id="'+p+'" aria-pressed="'+(study.page===p)+'"')).join('')+'</div>';
 }
+// General computing vocabulary. Course notes and practice prompts stay in the diary.
+const gpuTerms=[
+  ['ILP|instruction-level parallelism','Instruction-level parallelism','Find independent instructions in one thread that can make progress at the same time.','While waiting for a load, a thread can calculate an unrelated array index.'],
+  ['TLP|thread-level parallelism','Thread-level parallelism','Use several threads to make progress on independent pieces of work.','A GPU can issue work from another ready wave while the first waits for memory.'],
+  ['RDMA','Remote direct memory access','A device can move data to or from another machine or device’s memory without a CPU copying every byte.','Two accelerators exchange a boundary strip directly. The link still takes time to carry the data.'],
+  ['NUMA','Non-uniform memory access','The time needed to reach a memory location depends on which processor is asking.','A GPU can often read its own memory faster than a neighbour’s memory.'],
+  ['VRAM','Video random-access memory','Memory attached to a graphics device. It stores inputs, outputs and intermediate data for GPU work.','Keeping a matrix in VRAM across several kernels avoids repeated transfers from the host.'],
+  ['PCIe','Peripheral Component Interconnect Express','A connection used to carry data between computer components, including GPUs.','Two transfers sharing the same link can compete for its bandwidth.'],
+  ['CUDA','Compute Unified Device Architecture','NVIDIA’s platform and programming model for running parallel programs on its GPUs.','In CUDA, a block is a group of threads that can share on-chip memory.'],
+  ['SM','Streaming multiprocessor','An NVIDIA hardware unit that schedules and executes groups of threads. Its rough AMD counterpart is a compute unit.','A block needs enough free registers and shared memory on one SM before it can run.'],
+  ['NDRange','N-dimensional range','The full set of work-item coordinates for an OpenCL kernel launch.','A 640 by 480 range can assign one work-item to each of 307,200 pixels.'],
+  ['SISD','Single instruction, single data','One instruction stream operates on one data stream.','A simple scalar processor executes one sequence of operations on individual values.'],
+  ['MISD','Multiple instruction, single data','Several instruction streams operate on one data stream. This is rare in ordinary computing.','As a conceptual example, different algorithms check the same stream of sensor readings.'],
+  ['MIMD','Multiple instruction, multiple data','Independent processors can follow different instruction streams on different data.','One core processes audio while a second core compresses an image.'],
+  ['TFLOP/s|TFLOPs','Tera floating-point operations','Tera means one trillion. A rate of one TFLOP/s means one trillion floating-point operations per second.','A rate of 2,000 billion operations per second equals 2 TFLOP/s.'],
+  ['KMeans|K-means','K-means clustering','An algorithm that groups similar points around K centres. Each point chooses its closest centre, then each centre moves to the mean of its assigned points.','If a point is closer to centre B than its current choice A, it updates its best match. Another lane might keep A.'],
+  ['MGPUSim','Multi-GPU simulator','A program that models GPU execution. The host runs the simulation, while the simulated device has its own clock.','A simulation taking several seconds on a laptop can represent only microseconds of GPU work.'],
+  ['Roofline','Compute and bandwidth limits','A model that estimates how fast a kernel could run. Take the lower of peak arithmetic throughput and memory bandwidth times operations per byte.','At 100 GB/s and 2 FLOPs per byte, memory supplies at most 200 GFLOP/s even if arithmetic hardware can do more.'],
+  ['OpenCL local-memory fence|CLK_LOCAL_MEM_FENCE|local-memory fence','Local memory visibility','OpenCL lets a work-group share a small area of memory. At a group barrier, this flag makes the group’s earlier local writes visible to its members. The barrier makes everyone wait. A fence alone cannot do that.','One thread fills part of a tile. All threads reach barrier(CLK_LOCAL_MEM_FENCE). A neighbour can now read that part safely.'],
+  ['OpenCL','Open Computing Language','A standard for running parallel programs on CPUs, GPUs and other devices. The host launches a function called a kernel.','For image processing, each work-item might calculate the colour of one pixel.'],
+  ['Clang','Compiler front end','Clang reads languages such as C, C++ and OpenCL C, checks their meaning and can translate them into LLVM intermediate representation. LLVM can then optimise the program and generate machine instructions.','A missing semicolon can be caught by Clang before any GPU runs the code.'],
+  ['AOT','Ahead-of-time compilation','Compile for the target device before the program runs. This can save compilation time at first use, but the result must match the target.','A game ships a kernel already compiled for a particular GPU. Launching it still takes time.'],
+  ['JIT','Just-in-time compilation','Compile code at runtime, often for the device actually present. The first run may take longer.','A driver translates portable code the first time a kernel is used and caches the result.'],
+  ['IR','Intermediate representation','A compiler’s working form of a program, between source code and target machine instructions.','An optimiser can simplify x + 0 in the IR before choosing GPU instructions.'],
+  ['lgkmcnt','LDS, GDS, constant and message count','The first letter is a lowercase L. On GCN3 this tracks unfinished operations for local and global data shares, scalar memory fetches and messages issued by one wave.','After a shared-memory read, s_waitcnt lgkmcnt(0) waits for this wave’s tracked operations to finish. It does not make other waves wait.'],
+  ['vmcnt','Vector memory count','On GCN3 this tracks outstanding vector memory instructions for a wave.','s_waitcnt vmcnt(0) waits for those operations to finish before a dependent instruction uses the result.'],
+  ['expcnt','Export count','On GCN3 this tracks exports and certain other operations, including pending write data.','A wait can protect a register from being overwritten while the hardware still needs its value.'],
+  ['s_waitcnt','Scalar wait instruction','An AMD instruction that holds a wave until the specified outstanding-operation counts fall to their thresholds.','A threshold of 0 drains that counter. A threshold of 1 allows one operation to remain.'],
+  ['LDS|local data share','Local data share','Fast on-chip storage shared by work-items in a group. The program decides what to put there.','Load a tile once into LDS and reuse its values in several calculations.'],
+  ['GDS|global data share','Global data share','A dedicated AMD storage resource accessible across compute units. It is distinct from the large main memory of the GPU.','Several work-groups can use GDS for a shared counter.'],
+  ['GCN3','Graphics Core Next, third generation','An AMD GPU architecture. Wave sizes, counters and hardware limits depend on the architecture.','A GCN3 wave has 64 logical work-items. Other architectures can use different widths.'],
+  ['CU|CUs|compute unit|compute units','Compute unit','A GPU hardware block that holds groups of threads and executes their instructions.','A group needs enough registers, shared memory and wave slots on a single CU.'],
+  ['wavefront|wavefronts|wave|waves','Wavefront','A group of work-items that issue instructions together. A mask controls which lanes participate.','If only half of a 64-item wave takes a branch, 32 lanes participate on that path.'],
+  ['work-item|work-items','One logical thread','One instance of a kernel, with an ID and its own private values.','Work-item 7 can use its ID to process array element 7.'],
+  ['work-group|work-groups','Cooperating threads','A set of work-items that can share local memory and meet at a group barrier.','A group of 256 items occupies four 64-item waves.'],
+  ['kernel|kernels','Device function','A function launched across many work-items on a device.','A vector-add kernel can compute one output element per work-item.'],
+  ['SIMT','Single instruction, multiple threads','The programming model lets each thread follow its own logic while hardware groups threads for execution.','Threads can choose different paths through an if statement.'],
+  ['SIMD|SIMD16','Single instruction, multiple data','One instruction operates on several values using parallel lanes. SIMD16 has 16 lanes.','One SIMD16 unit can cover 64 values in four batches of 16.'],
+  ['VGPR|VGPRs','Vector general-purpose register','A register with a separate value for each lane.','Each lane can keep its own array index in the same named VGPR.'],
+  ['SGPR|SGPRs','Scalar general-purpose register','A register holding one shared value for a wave.','The start address of an array can be shared by all lanes.'],
+  ['EXEC','Execution mask','A bit pattern that selects which lanes perform a vector instruction.','On GCN3, 16 set bits mean 16 of the 64 lanes are enabled.'],
+  ['ISA','Instruction set architecture','The instructions and machine state that software can use on a processor.','A compiler selects load, arithmetic and wait instructions from the target ISA.'],
+  ['occupancy','Fraction of occupied wave slots','Divide resident waves by the maximum number the hardware can hold. A waiting wave still occupies a slot.','20 resident waves in 40 slots give 50% occupancy. This says nothing about the number of active lanes.'],
+  ['divergence','Different paths within one wave','Lanes disagree about which branch to take, so hardware may need to issue multiple paths with different masks.','Two waves choosing different paths is fine if each wave agrees internally.'],
+  ['coalescing|coalesced','Combining memory requests','Hardware groups nearby lane accesses into requests for aligned memory segments.','Sixteen adjacent four-byte values can fit in one aligned 64-byte segment.'],
+  ['MSHR|MSHRs','Miss status holding register','A record of a cache line being fetched and the requests waiting for it.','A second request for the same line can join the pending fill. It still has to wait for the data.'],
+  ['TLB|L1VTLB','Translation lookaside buffer','A cache of address translations. A vector TLB helps translate addresses used by vector memory operations.','A TLB hit tells you where to look for data. The data cache can still miss.'],
+  ['DRAM','Dynamic random-access memory','The large memory backing the GPU’s caches. Access typically takes longer than reading on-chip storage.','A cache miss may require fetching a line from DRAM.'],
+  ['GEMM','General matrix multiplication','A standard matrix operation based on multiplying two matrices and optionally scaling and adding a third.','For C = A × B, one output is the dot product of a row of A and a column of B.'],
+  ['FLOP|FLOPs|FLOP/s','Floating-point operations','FLOPs count arithmetic work. FLOP/s measures how fast the work is done.','A fused multiply-add counts as two operations even when it uses one instruction.'],
+  ['FIR','Finite impulse response','A filter that combines a fixed number of input samples with weights to produce each output.','A three-tap filter uses three samples per output. Adjacent outputs can reuse samples.'],
+  ['SLURM','Simple Linux Utility for Resource Management','A job scheduler that allocates resources on a computing cluster.','Requesting more host CPU cores can speed up a simulation without changing the simulated GPU.'],
+  ['H2D','Host to device','Copy data from the host computer to the accelerator.','Send an input array to GPU memory before launching a kernel.'],
+  ['D2H','Device to host','Copy data from the accelerator back to the host.','Return the computed output array to the CPU.'],
+  ['CPI','Cycles per instruction','The number of clock cycles divided by the instructions counted over the same interval and hardware scope.','200 cycles for 100 instructions gives a CPI of 2.'],
+  ['FP32','32-bit floating point','A format that stores a number in four bytes.','A row of 32 FP32 values occupies 128 bytes.'],
+  ['ALU|SALU','Arithmetic logic unit','Hardware that performs arithmetic and logical operations. A scalar ALU works on values shared by a wave.','A scalar instruction can update one shared loop counter.'],
+  ['barrier|barriers','Synchronisation point','All required participants must arrive before any can continue past the barrier.','If some threads skip a group barrier, others may wait indefinitely.']
+];
+const termLookup=new Map();
+gpuTerms.forEach(([names],i)=>names.split('|').forEach(n=>termLookup.set(n.toLowerCase(),i)));
+const termPattern=new RegExp('\\b(?:'+[...termLookup.keys()].sort((a,b)=>b.length-a.length).join('|')+')\\b','gi');
+function gpuGuide(guide){return /\bGPU\b|\bGCN3\b/i.test(guide?.title||'')}
+function explainText(value,enabled,seen=new Set()){
+  if(!enabled)return escapeHtml(value);
+  let html='',offset=0;
+  for(const match of value.matchAll(termPattern)){
+    const word=match[0],index=termLookup.get(word.toLowerCase());
+    if(seen.has(index))continue;
+    seen.add(index);
+    html+=escapeHtml(value.slice(offset,match.index))+btn('defineTerm',escapeHtml(word),'class="termLink" data-id="'+index+'"');
+    offset=match.index+word.length;
+  }
+  return html+escapeHtml(value.slice(offset));
+}
+function termEntry([names,title,definition,example]){
+  return '<h3>'+escapeHtml(title)+'</h3><p>'+escapeHtml(definition)+'</p><p class="termExample">'+escapeHtml(example)+'</p>';
+}
+function openTerms(id){
+  const item=gpuTerms[id];
+  const popup=document.createElement('dialog');
+  popup.className='termDialog';
+  popup.setAttribute('aria-labelledby','termTitle');
+  popup.innerHTML='<div class="row"><h2 id="termTitle">'+(item?escapeHtml(item[0].split('|')[0]):'GPU glossary')+'</h2><button type="button" autofocus>Close</button></div>'+
+    (item?termEntry(item):'<input type="search" placeholder="Find a term" aria-label="Find a term">'+
+      [...gpuTerms].sort((a,b)=>a[0].localeCompare(b[0])).map(t=>'<details><summary>'+escapeHtml(t[0].split('|')[0])+'</summary>'+termEntry(t)+'</details>').join('')+'<p hidden>No terms found.</p>');
+  document.body.append(popup);
+  popup.querySelector('button').onclick=()=>popup.close();
+  popup.onclose=()=>popup.remove();
+  popup.oninput=e=>{
+    const query=e.target.value.trim().toLowerCase().replace('igkmcnt','lgkmcnt');
+    let count=0;
+    popup.querySelectorAll('details').forEach(d=>{
+      d.hidden=!d.textContent.toLowerCase().includes(query);
+      if(!d.hidden)count++;
+    });
+    popup.lastElementChild.hidden=!!count;
+  };
+  popup.showModal();
+}
+
+
+function retrievalCheck(guide,section){
+  const options=data.cards.filter(c=>c.module===moduleId&&c.pack===guide.id&&c.topic===section.topic);
+  const card=options.find(c=>c.kind==='Short answer')||options.find(c=>c.kind==='Recall')||options[0];
+  if(!card)return '';
+  return '<aside class="miniCheck"><strong>Try it first</strong><p class="cardText">'+escapeHtml(card.q)+'</p><details><summary>Check your answer</summary><p>'+explainText(card.a,gpuGuide(guide))+'</p></details></aside>';
+}
 function studyNotes(guide){
-  return guide.sections.filter(s=>!study.topic||s.topic===study.topic).map(s=>
-    '<details class="lesson" '+(study.topic?'open':'')+'><summary>'+escapeHtml(s.title)+'</summary><small>'+escapeHtml(s.source)+'</small>'+
-    s.blocks.map(b=>Array.isArray(b)?'<div class="studyTable"><table>'+b.map((row,i)=>{
+  const enabled=gpuGuide(guide);
+  const intro=enabled?'<div class="termIntro"><small>Tap an underlined term for an example.</small>'+btn('glossary','GPU glossary')+'</div>':'';
+
+  return intro+guide.sections.filter(s=>!study.topic||s.topic===study.topic).map(s=>{
+    const seen=new Set();
+    const link=value=>explainText(value,enabled,seen);
+    return '<details class="lesson" '+(study.topic?'open':'')+'><summary>'+escapeHtml(s.title)+'</summary><small>'+escapeHtml(s.source)+'</small>'+
+    retrievalCheck(guide,s)+s.blocks.map(b=>Array.isArray(b)?'<div class="studyTable"><table>'+b.map((row,i)=>{
       const tag=i?'td':'th';
       return '<tr>'+row.map(v=>'<'+tag+'>'+escapeHtml(v)+'</'+tag+'>').join('')+'</tr>';
-    }).join('')+'</table></div>':'<p>'+(b.label?'<strong>'+escapeHtml(b.label)+'. </strong>':'')+escapeHtml(b.body)+'</p>').join('')+
-    btn('practiseTopic','Practise this topic','data-id="'+escapeHtml(s.topic)+'"')+'</details>').join('');
+    }).join('')+'</table></div>':'<p>'+(b.label?'<strong>'+link(b.label)+'. </strong>':'')+link(b.body)+'</p>').join('')+
+    btn('practiseTopic','Practise this topic','data-id="'+escapeHtml(s.topic)+'"')+'</details>';
+  }).join('');
 }
 function changeStudy(field,value){
   if(field==='id')selectPack(value);
   else{
     if(field==='page'&&value==='Notes')study.kind='';
-    study[field]=value;study.index=0;reveal=false;
+    study[field]=value;study.index=0;study.order=null;reveal=false;
   }
   render();
 }
+function shuffledIds(cards,current){
+  const ids=cards.map(c=>c.id);
+  for(let i=ids.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [ids[i],ids[j]]=[ids[j],ids[i]];
+  }
+  if(ids.length>1&&ids[0]===current){
+    const j=1+Math.floor(Math.random()*(ids.length-1));
+    [ids[0],ids[j]]=[ids[j],ids[0]];
+  }
+  return ids;
+}
+function cardSelection(){
+  const all=data.cards.filter(c=>c.module===moduleId&&(!study.id||c.pack===study.id));
+  const cards=all.filter(c=>(!study.topic||c.topic===study.topic)&&(!study.kind||c.kind===study.kind));
+  const due=cards.filter(c=>c.due<=Date.now()).sort((a,b)=>a.due-b.due);
+  const queue=study.page==='Practice'?cards:due;
+  if(study.order){
+    const ranks=new Map(study.order.map((id,i)=>[id,i]));
+    queue.sort((a,b)=>(ranks.get(a.id)??Infinity)-(ranks.get(b.id)??Infinity));
+  }
+  return {all,cards,due,queue};
+}
+function shuffleButton(size){
+  return btn('shuffle','Shuffle','class="shuffle" '+(size<2?'disabled':''));
+}
 function studyAction(name,id){
+  if(name==='shuffle'){
+    const {queue}=cardSelection();
+    study.order=shuffledIds(queue,queue[study.index]?.id);
+    study.index=0;study.pick=null;reveal=false;render();
+    return true;
+  }
   if(name==='importPack')importPack();
   else if(name==='studyPage')changeStudy('page',id);
   else if(name==='practiseTopic'){study.topic=id;study.kind='';changeStudy('page','Practice')}
@@ -127,11 +273,11 @@ function studyAction(name,id){
   return true;
 }
 
-function studyQuestion(card){
+function studyQuestion(card,enabled=false){
   const lines=card.q.split('\n');
   if(card.kind!=='MCQ'||lines.length!==5||!/^([A-D])\./.test(card.a))
-    return '<p class="cardq">'+escapeHtml(card.q)+'</p>';
-  return '<p class="cardq">'+escapeHtml(lines.shift())+'</p>'+lines.map(line=>{
+    return '<p class="cardq">'+explainText(card.q,enabled)+'</p>';
+  return '<p class="cardq">'+explainText(lines.shift(),enabled)+'</p>'+lines.map(line=>{
     const correct=reveal&&line[0]===card.a[0];
     const label=correct?'✓ Correct · ':reveal&&study.pick===line[0]?'Your choice · ':'';
     return btn('chooseStudy',label+escapeHtml(line),'class="studyChoice '+(correct?'correct':'')+'" data-id="'+escapeHtml(line[0])+'" '+(reveal?'disabled':''));
@@ -358,19 +504,21 @@ function focusPage(a,guide,guides,all,cards,due,c,practice){
   const filters=studyControls(guides,guide,all,true);
   const count=practice?(cards.length?study.index+1:0)+' / '+cards.length:due.length+' due';
   const label=guide?.title||'All cards';
-  const toolbar=`<div class="focusBar"><span class="focusTime"><i></i><span id="focusClock">${digits(sessionMs())}</span></span>
+  const toolbar=`<div class="focusBar">
+    <button type="button" data-action="toggleClock" aria-expanded="${!!focusSession.showTime}" aria-controls="focusClock">${focusSession.showTime?'Show less':'Show more'}</button>
+    <span id="focusClock" class="focusTime" ${focusSession.showTime?'':'hidden'}>${digits(sessionMs())}</span>
     ${btn('endStudy','End session','class="primary"')}</div>
     <h1 tabindex="-1" id="focusTitle">${escapeHtml(a.name)}</h1>
     ${filters?`<details class="focusFilters"><summary>${escapeHtml([label,study.topic,study.kind].filter(Boolean).join(' · '))} <span>Filters</span></summary>${filters}</details>`:''}
     <div class="focusModes">${modes.map(m=>btn('studyPage',m,'data-id="'+m+'" aria-pressed="'+(m===study.page)+'"')).join('')}</div>`;
   if(study.page==='Notes'&&guide)return toolbar+studyNotes(guide);
-  const answer=c&&reveal?`<div class="feedback"><p class="note">${escapeHtml(c.a)}</p><small>${escapeHtml(c.source||'')}</small></div>`:'';
+  const answer=c&&reveal?`<div class="feedback"><p class="note">${explainText(c.a,gpuGuide(guide))}</p><small>${escapeHtml(c.source||'')}</small></div>`:'';
   const controls=!c?'':practice?
     btn('prevStudy','Previous')+(!reveal?btn('reveal','Show answer','class="primary"'):'')+
       btn('nextStudy',study.index===cards.length-1?'Restart':'Next',reveal?'class="primary"':''):
     reveal?btn('again','Again · 10 min',`data-id="${c.id}"`)+btn('got','Remembered',`class="primary" data-id="${c.id}"`):btn('reveal','Show answer','class="primary"');
   return toolbar+`<article class="panel focusCard">
-    <div class="focusMeta"><strong>${escapeHtml(c?[c.topic,c.kind].filter(Boolean).join(' · ')||'Flashcard':'Review')}</strong><span>${count}</span></div>
+    <div class="focusMeta"><strong>${escapeHtml(c?[c.topic,c.kind].filter(Boolean).join(' · ')||'Flashcard':'Review')}</strong><span>${count}</span>${shuffleButton(practice?cards.length:due.length)}</div>
     <div class="focusBody" aria-live="polite">${c?studyQuestion(c)+answer:cards.length?'<h2>All caught up</h2><p>Switch to Practice to keep going or end your session.</p>':'No cards match these filters.'}</div>
     ${practice?'<small>Practice leaves review dates unchanged.</small>':''}
     </article><div class="focusActions">${controls}</div>`;
@@ -380,9 +528,7 @@ function modulePage(){
   const a=activity(moduleId), guides=a.guides||[];
   if(study.module!==moduleId||study.id&&!guides.some(g=>g.id===study.id))selectPack(guides[0]?.id||'');
   const guide=guides.find(g=>g.id===study.id);
-  const all=data.cards.filter(c=>c.module===a.id&&(!guide||c.pack===guide.id));
-  const cards=all.filter(c=>(!study.topic||c.topic===study.topic)&&(!study.kind||c.kind===study.kind));
-  const due=cards.filter(c=>c.due<=Date.now()).sort((a,b)=>a.due-b.due);
+  const {all,cards,due,queue}=cardSelection();
   const practice=study.page==='Practice';
   study.index=cards.length?(study.index+cards.length)%cards.length:0;
   const c=practice?cards[study.index]:due[0];
@@ -392,14 +538,14 @@ function modulePage(){
   ${studyControls(guides,guide,all)}
   <div class="metrics">${[['Module time',duration(time)],['Due',due.length+' / '+cards.length],['Reviews',cards.reduce((s,c)=>s+c.reviews,0)]].map(([k,v])=>`<div class="metric"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>`;
   if(study.page==='Notes'&&guide)return header+studyNotes(guide);
-  const library=()=>`<section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong class="cardText">${escapeHtml(c.q)}</strong><details><summary>Answer</summary><p class="note">${escapeHtml(c.a)}</p><small>${escapeHtml(c.source||"")}</small></details>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
+  const library=()=>`<section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong class="cardText">${escapeHtml(c.q)}</strong><details><summary>Answer</summary><p class="note">${explainText(c.a,gpuGuide(guide))}</p><small>${escapeHtml(c.source||"")}</small></details>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
   if(study.page==='Library')return header+library();
   const rating=c?`<div class="actions">${btn('again','Again · 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:'';
-  const review=`<section class="panel studyCard"><h2>${practice?'Practice · '+(cards.length?study.index+1:0)+' of '+cards.length:'Card review'}</h2>
+  const review=`<section class="panel studyCard"><div class="row"><h2>${practice?'Practice · '+(cards.length?study.index+1:0)+' of '+cards.length:'Card review'}</h2>${shuffleButton(queue.length)}</div>
     ${practice?'<small>Practice leaves review dates unchanged.</small>':''}
     ${c?`<small>${escapeHtml(c.sample?'Sample card':[c.topic,c.kind].filter(Boolean).join(' · '))}</small>
-      ${studyQuestion(c)}
-      ${reveal?`<div class="feedback"><p class="note">${escapeHtml(c.a)}</p><small>${escapeHtml(c.source||'')}</small></div>${practice?'':rating}`:btn('reveal','Show answer','class="primary"')}
+      ${studyQuestion(c,gpuGuide(guide))}
+      ${reveal?`<div class="feedback"><p class="note">${explainText(c.a,gpuGuide(guide))}</p><small>${escapeHtml(c.source||'')}</small></div>${practice?'':rating}`:btn('reveal','Show answer','class="primary"')}
       ${practice?`<div class="actions">${btn('prevStudy','Previous')}${btn('nextStudy',study.index===cards.length-1?'Start again':'Next')}</div>`:''}`:
       `<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'No cards in this selection.'}</p>`}</section>`;
   return header+review+(guides.length?'<details class="lesson"><summary>Module activity</summary>':'')+`<section class="panel"><h2>Last seven days</h2>${Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-i);const ms=total(dailyEntries(day(d)).filter(e=>e.activity===a.id));return `<div class="row"><span>${d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})}</span><small>${duration(ms)}</small></div><div class="bar"><i style="width:${Math.min(100,ms/3600000*25)}%"></i></div>`}).join('')}</section>`+(guides.length?'</details>':library());
@@ -488,6 +634,15 @@ function logEntry(id){
     });
 }
 async function action(name,id){
+  if(name==='defineTerm'||name==='glossary'){openTerms(name==='defineTerm'?id:null);return}
+  if(name==='toggleClock'&&focusSession){
+    const show=focusSession.showTime=!focusSession.showTime;
+    const clock=$('#focusClock'),button=$('[data-action="toggleClock"]');
+    clock.textContent=digits(sessionMs());clock.hidden=!show;
+    button.textContent=show?'Show less':'Show more';
+    button.setAttribute('aria-expanded',String(show));
+    return;
+  }
   if(name==='pickStudy')return pickStudy();
   if(name==='resumeStudy')return beginStudy(null,true);
   if(name==='endStudy')return finishStudy();
@@ -625,7 +780,7 @@ setInterval(()=>{
     lastDay=currentDay;render();
   }
   updateDial();
-  if(focusSession&&$('#focusClock'))$('#focusClock').textContent=digits(sessionMs());
+  if(focusSession?.showTime&&$('#focusClock'))$('#focusClock').textContent=digits(sessionMs());
   const live=document.querySelectorAll('#workspace [data-running]');
   if(live.length){
     const group=groupSessions(dailyEntries()).find(rows=>rows.at(-1).end===null);

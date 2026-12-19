@@ -53,3 +53,7 @@ Review schedules due cards. Practice goes through the filtered selection without
 Select **Study cards** at the top of Quick entry or Dashboard, choose a module and press **Start session**. This closes any active interval and starts a separate session even for the same module. Opening the picker or browsing the library leaves the timer alone.
 
 **Review** records grades. **Practice** and **Notes** keep the same timer running without grading. Use **Filters** to narrow the pack, topic or question type. **End session** saves the elapsed time and returns to the diary. Browser Back leaves timing active so **Resume study** can reopen the page.
+
+Study sessions hide elapsed time by default. **Show more** displays it and **Show less** hides it again. **Shuffle** starts a new order for the current selection. Review includes only due cards and Practice includes the whole selection. Changing modes or filters restores the normal order.
+
+Notes use a question from the same topic for ungraded retrieval. GPU packs also have a searchable glossary and tappable definitions. Reference material includes the [GCN3 ISA, table 3.1](https://www.amd.com/content/dam/amd/en/documents/radeon-tech-docs/instruction-set-architectures/gcn3-instruction-set-architecture.pdf#page=26), [OpenCL C specification](https://registry.khronos.org/OpenCL/specs/unified/html/OpenCL_C.html), [Clang frontend](https://clang.llvm.org/index.html) and [ahead-of-time compilation](https://www.intel.com/content/www/us/en/developer/articles/technical/ahead-of-time-compilation.html).

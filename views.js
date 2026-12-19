@@ -70,6 +70,7 @@ function updateDial(){
     const running=data.entries.some(entry=>entry.end===null);
     title=running?digits(elapsed):digits(elapsed)+' · Paused';
   }
+  if(document.body.classList.contains('studying'))title='Study cards';
   if(document.title!==title)document.title=title;
   const dial=$('#dial');if(!dial)return;
   const target=estimateFor(selected)*60000,difference=target-elapsed;
