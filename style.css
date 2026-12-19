@@ -157,3 +157,40 @@
 .cardText{white-space:pre-line;overflow-wrap:anywhere}
 .studyChoice{display:block;text-align:left;width:100%;margin:6px 0}
 .studyChoice.correct{border:2px solid var(--green);background:var(--pale)}
+
+/* Timed study */
+.modulePick{max-width:100%}
+.pagehead>div{flex-wrap:wrap}
+.pagehead [data-action$="Study"]{font-weight:650;border-color:var(--green)}
+.studying>header{display:none}
+.studying main{max-width:760px;padding:0 clamp(12px,4vw,26px)}
+.studying #workspace{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;gap:12px;padding-bottom:env(safe-area-inset-bottom)}
+.studying button{min-height:46px;touch-action:manipulation}
+.focusBar,.focusActions{position:sticky;z-index:3;display:flex;align-items:center;gap:8px;background:var(--surface,#fff);padding:10px 12px;border:1px solid var(--line)}
+.focusBar{top:0;justify-content:space-between;border-top:0;border-radius:0 0 14px 14px;padding-top:max(10px,env(safe-area-inset-top))}
+.focusTime{display:inline-flex;align-items:center;gap:10px;font-weight:650;letter-spacing:.03em;font-size:1.15rem;font-variant-numeric:tabular-nums}
+.focusTime i{display:inline-block;height:9px;width:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px var(--pale)}
+#focusTitle{font-size:clamp(1.1rem,4.6vw,1.5rem);line-height:1.25;overflow-wrap:anywhere}
+.focusFilters summary{display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere;font-size:.93rem;padding:5px 0}
+.focusFilters summary span{font-weight:650;text-decoration:underline;text-underline-offset:4px}
+.focusModes{display:flex;gap:4px;background:var(--pale);border:1px solid var(--line);padding:4px;border-radius:12px}
+.focusModes button,.focusActions button{flex:1 1 0;padding:8px 5px;min-width:0;border-radius:8px;overflow-wrap:anywhere}
+.focusModes button[aria-pressed=false]{background:transparent;border-color:transparent}
+.focusCard{flex:1;display:flex;flex-direction:column;gap:14px;border-radius:18px;margin:0;padding:clamp(16px,4vw,32px);box-shadow:0 5px 18px #10241809;overflow-wrap:anywhere}
+.focusMeta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.92rem}
+.focusMeta span{white-space:nowrap;font-variant-numeric:tabular-nums;padding:4px 10px;border-radius:2em;background:var(--pale)}
+.focusBody{margin:auto 0}
+.focusBody .cardq{font-weight:550;line-height:1.42;font-size:clamp(1.25rem,4.6vw,1.6rem);margin:8px 0 18px}
+.focusBody .feedback{margin:16px 0 0;line-height:1.55;border-radius:0 10px 10px 0;padding:14px;scroll-margin-block:85px 110px}
+.focusBody .feedback small{display:block;margin-top:10px}
+.focusActions{bottom:0;border-radius:14px 14px 0 0;border-bottom:0;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.focusActions:empty{display:none}
+.studying #status:not(:empty){bottom:100px}
+@media(max-width:480px){
+  .pagehead>div{width:100%}
+  .pagehead>div button{flex:1;min-height:44px}
+  .studying #workspace{gap:8px}
+  .focusActions{padding-inline:5px;gap:4px}
+  .focusActions button{font-size:.93rem}
+  .focusBar button{padding-inline:10px}
+}

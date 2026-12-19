@@ -47,3 +47,9 @@ From Dashboard → Revision cards → Browse modules, choose the matching module
 Keep pack and card IDs stable. Reimport replaces the pack's notes and updates matching card text, retaining scheduling and omitted cards. A table block is an array of string rows with headers first. For interactive MCQs use kind MCQ, a stem and four newline-separated choices starting A through D, and an answer starting with the correct letter followed by a full stop. Test using `node scripts/study.test.mjs path-to-pack.json`.
 
 Review schedules due cards. Practice goes through the filtered selection without recording grades. All cards includes earlier standalone cards.
+
+## Timed study
+
+Select **Study cards** at the top of Quick entry or Dashboard, choose a module and press **Start session**. This closes any active interval and starts a separate session even for the same module. Opening the picker or browsing the library leaves the timer alone.
+
+**Review** records grades. **Practice** and **Notes** keep the same timer running without grading. Use **Filters** to narrow the pack, topic or question type. **End session** saves the elapsed time and returns to the diary. Browser Back leaves timing active so **Resume study** can reopen the page.

@@ -92,12 +92,13 @@ function studySelect(field,label,values,all){
   return '<label>'+label+'<select data-study="'+field+'">'+[['',all],...values].map(([v,l])=>
     '<option value="'+escapeHtml(v)+'" '+(study[field]===v?'selected':'')+'>'+escapeHtml(l)+'</option>').join('')+'</select></label>';
 }
-function studyControls(guides,guide,all){
+function studyControls(guides,guide,all,filtersOnly=false){
   if(!guides.length)return '';
   const options=items=>[...new Set(items.filter(Boolean))].map(t=>[t,t]);
-  return '<div class="studyFilters">'+studySelect('id','Submodule',guides.map(g=>[g.id,g.title]),'All cards')+
+  const filters='<div class="studyFilters">'+studySelect('id','Submodule',guides.map(g=>[g.id,g.title]),'All cards')+
     (guide?studySelect('topic','Topic',options([...guide.sections.map(s=>s.topic),...all.map(c=>c.topic)]),'All topics')+
-      (study.page==='Notes'?'':studySelect('kind','Question type',options(all.map(c=>c.kind)),'All types')):'')+'</div>'+
+      (study.page==='Notes'?'':studySelect('kind','Question type',options(all.map(c=>c.kind)),'All types')):'')+'</div>';
+  return filtersOnly?filters:filters+
     '<div class="actions">'+['Review','Practice','Notes','Library'].filter(p=>p!=='Notes'||guide?.sections.length).map(p=>btn('studyPage',p,'data-id="'+p+'" aria-pressed="'+(study.page===p)+'"')).join('')+'</div>';
 }
 function studyNotes(guide){
@@ -268,6 +269,113 @@ function entriesHtml(rows){
     </details>`;
   }).join('')||'<p class="empty">No time recorded for this day yet.</p>';
 }
+// A study page owns exactly one diary session. A replacement timer belongs to its caller.
+let focusSession=null, suspendedStudy=null, switchingSession=false;
+function startCardTimer(d,id,now){
+  if(!d.activities.some(a=>a.id===id&&a.kind==='module')||!d.cards.some(c=>c.module===id))
+    throw Error('Choose a module with cards.');
+  closeSegment(d,now);
+  d.timer={id:uid(),activity:id,study:true};
+  d.entries.push({id:uid(),session:d.timer.id,activity:id,start:now,end:null,note:''});
+  return d.timer.id;
+}
+function endCardTimer(d,session,now){
+  if(d.timer?.id!==session||!d.timer.study)return false;
+  const open=d.entries.find(e=>e.session===session&&e.end===null);
+  if(open)open.end=Math.max(open.start,now);
+  d.timer=null;
+  return true;
+}
+function runningStudy(){
+  return data.timer?.study&&data.entries.some(e=>e.session===data.timer.id&&e.end===null);
+}
+function pickStudy(){
+  const modules=data.activities.filter(a=>a.kind==='module'&&data.cards.some(c=>c.module===a.id));
+  if(!modules.length){tell('Add cards under Revision cards → Browse modules first.');return}
+  const preferred=[activeModule,selected].find(id=>modules.some(m=>m.id===id))||modules[0].id;
+  const choices=modules.map(a=>`<option value="${escapeHtml(a.id)}" ${a.id===preferred?'selected':''}>${escapeHtml(a.name)} (${data.cards.filter(c=>c.module===a.id).length})</option>`).join('');
+  const current=data.timer?activity(data.timer.activity):null;
+  dialog('Study cards',`<label>Module<select name="module" class="modulePick">${choices}</select></label>
+    <p>${current?'This finishes '+escapeHtml(current.name)+' and starts a fresh timer.':'The timer starts when you open the cards.'}</p>`,f=>beginStudy(f.module));
+  $('#dialogForm .primary').textContent='Start session';
+}
+async function beginStudy(id,resume=false){
+  if(switchingSession||focusSession)return;
+  switchingSession=true;
+  try{
+    let session;
+    if(resume){
+      if(!runningStudy())return;
+      id=data.timer.activity;session=data.timer.id;
+    }else{
+      const now=Date.now();
+      await change(d=>{session=startCardTimer(d,id,now)});
+    }
+    if(data.timer?.id!==session)return;
+    focusSession={session,previousModule:moduleId,previousStudy:study,scroll:window.scrollY};
+    moduleId=selected=id;
+    const packs=activity(id).guides||[];
+    const pack=packs.find(p=>data.cards.some(c=>c.module===id&&c.pack===p.id));
+    selectPack(pack?.id||'');
+    if(!data.cards.some(c=>c.module===id&&(!study.id||c.pack===study.id)&&c.due<=Date.now()))study.page='Practice';
+    if(resume&&suspendedStudy?.session===session)study=suspendedStudy.study;
+    suspendedStudy=null;
+    history.pushState({studySession:session},'','#study');
+    render();window.scrollTo(0,0);
+    $('#focusTitle')?.focus({preventScroll:true});
+  }finally{switchingSession=false}
+}
+function leaveStudy(){
+  const previous=focusSession;
+  if(!previous)return;
+  focusSession=null;
+  moduleId=previous.previousModule;study=previous.previousStudy;reveal=false;
+  selected=data.timer?.activity||selected;
+  if(history.state?.studySession===previous.session)history.replaceState(null,'',location.pathname+location.search);
+  window.scrollTo(0,previous.scroll);
+}
+async function finishStudy(){
+  if(!focusSession||switchingSession)return;
+  switchingSession=true;
+  try{
+    const session=focusSession.session, now=Date.now();
+    let finished=false;
+    await change(d=>{finished=endCardTimer(d,session,now)});
+    if(finished)tell('Study session saved');
+  }finally{switchingSession=false}
+}
+window.addEventListener('popstate',()=>{
+  if(focusSession&&history.state?.studySession!==focusSession.session){
+    suspendedStudy={session:focusSession.session,study};
+    leaveStudy();render();tell('Timer still running · Resume study to return');
+  }else if(!focusSession&&history.state?.studySession){
+    history.replaceState(null,'',location.pathname+location.search);
+  }
+});
+function focusPage(a,guide,guides,all,cards,due,c,practice){
+  const modes=['Review','Practice'];
+  if(guide?.sections.length)modes.push('Notes');
+  const filters=studyControls(guides,guide,all,true);
+  const count=practice?(cards.length?study.index+1:0)+' / '+cards.length:due.length+' due';
+  const label=guide?.title||'All cards';
+  const toolbar=`<div class="focusBar"><span class="focusTime"><i></i><span id="focusClock">${digits(sessionMs())}</span></span>
+    ${btn('endStudy','End session','class="primary"')}</div>
+    <h1 tabindex="-1" id="focusTitle">${escapeHtml(a.name)}</h1>
+    ${filters?`<details class="focusFilters"><summary>${escapeHtml([label,study.topic,study.kind].filter(Boolean).join(' · '))} <span>Filters</span></summary>${filters}</details>`:''}
+    <div class="focusModes">${modes.map(m=>btn('studyPage',m,'data-id="'+m+'" aria-pressed="'+(m===study.page)+'"')).join('')}</div>`;
+  if(study.page==='Notes'&&guide)return toolbar+studyNotes(guide);
+  const answer=c&&reveal?`<div class="feedback"><p class="note">${escapeHtml(c.a)}</p><small>${escapeHtml(c.source||'')}</small></div>`:'';
+  const controls=!c?'':practice?
+    btn('prevStudy','Previous')+(!reveal?btn('reveal','Show answer','class="primary"'):'')+
+      btn('nextStudy',study.index===cards.length-1?'Restart':'Next',reveal?'class="primary"':''):
+    reveal?btn('again','Again · 10 min',`data-id="${c.id}"`)+btn('got','Remembered',`class="primary" data-id="${c.id}"`):btn('reveal','Show answer','class="primary"');
+  return toolbar+`<article class="panel focusCard">
+    <div class="focusMeta"><strong>${escapeHtml(c?[c.topic,c.kind].filter(Boolean).join(' · ')||'Flashcard':'Review')}</strong><span>${count}</span></div>
+    <div class="focusBody" aria-live="polite">${c?studyQuestion(c)+answer:cards.length?'<h2>All caught up</h2><p>Switch to Practice to keep going or end your session.</p>':'No cards match these filters.'}</div>
+    ${practice?'<small>Practice leaves review dates unchanged.</small>':''}
+    </article><div class="focusActions">${controls}</div>`;
+}
+
 function modulePage(){
   const a=activity(moduleId), guides=a.guides||[];
   if(study.module!==moduleId||study.id&&!guides.some(g=>g.id===study.id))selectPack(guides[0]?.id||'');
@@ -278,6 +386,7 @@ function modulePage(){
   const practice=study.page==='Practice';
   study.index=cards.length?(study.index+cards.length)%cards.length:0;
   const c=practice?cards[study.index]:due[0];
+  if(focusSession)return focusPage(a,guide,guides,all,cards,due,c,practice);
   const time=data.entries.filter(e=>e.activity===a.id).reduce((s,e)=>s+Math.max(0,(e.end??Date.now())-e.start),0);
   const header=`<div class="top"><h3>${escapeHtml(a.name)}</h3><div class="actions">${btn('rename','Edit module')} ${btn('addCard','Add card')} ${btn('importPack','Import study pack')}</div></div>
   ${studyControls(guides,guide,all)}
@@ -327,7 +436,17 @@ function render(){
   if(!data)return;
   applyDisplaySettings();
   const expanded=new Set(Array.from(document.querySelectorAll('.session[open]'),el=>el.dataset.session));
-  $('#workspace').innerHTML=diary();updateDial();
+  const exited=focusSession&&(!runningStudy()||data.timer.id!==focusSession.session);
+  const scroll=exited?focusSession.scroll:0;
+  if(exited)leaveStudy();
+  document.body.classList.toggle('studying',Boolean(focusSession));
+  $('#workspace').innerHTML=focusSession?modulePage():diary();
+  if(!focusSession){
+    const group=$('.pagehead>div');
+    group?.insertAdjacentHTML('afterbegin',runningStudy()?btn('resumeStudy','Resume study'):btn('pickStudy','Study cards'));
+  }
+  if(exited)window.scrollTo(0,scroll);
+  updateDial();
   document.querySelectorAll('.session').forEach(el=>{el.open=expanded.has(el.dataset.session)});
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.view===(view==='module'?'modules':view))));
 }
@@ -369,7 +488,10 @@ function logEntry(id){
     });
 }
 async function action(name,id){
-  if(studyAction(name,id))return;
+  if(name==='pickStudy')return pickStudy();
+  if(name==='resumeStudy')return beginStudy(null,true);
+  if(name==='endStudy')return finishStudy();
+  if(studyAction(name,id)){if(focusSession)window.scrollTo(0,0);return}
   if(name==='markStreak'||name==='unmarkStreak'){
     if(!editingStreak || !calendarVisible('showStreak') || id>day())return;
     await change(d=>{
@@ -437,9 +559,9 @@ async function action(name,id){
       else d.cards.push({id:uid(),module,q,a,...(study.id?{pack:study.id,topic:study.topic||'General',kind:study.kind||'Recall'}:{}),due:0,level:0,reviews:0});
     }));return;
   }
-  if(name==='chooseStudy'||name==='reveal'){study.pick=id;reveal=true;render();return}
+  if(name==='chooseStudy'||name==='reveal'){study.pick=id;reveal=true;render();if(focusSession)$('.feedback')?.scrollIntoView({block:'nearest'});return}
   if(name==='again'||name==='got'){
-    reveal=false;await change(d=>{const c=d.cards.find(x=>x.id===id);c.reviews++;c.level=name==='again'?0:Math.min(5,c.level+1);c.due=Date.now()+[600000,86400000,259200000,604800000,1209600000,2592000000][c.level]});return;
+    reveal=false;await change(d=>{const c=d.cards.find(x=>x.id===id);c.reviews++;c.level=name==='again'?0:Math.min(5,c.level+1);c.due=Date.now()+[600000,86400000,259200000,604800000,1209600000,2592000000][c.level]});if(focusSession)window.scrollTo(0,0);return;
   }
 
 }
@@ -452,7 +574,7 @@ $('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dash
 $('#logout, #lock')?.addEventListener('click',()=>location.reload());
 $('#workspace').onclick=e=>{const b=e.target.closest('[data-action]');if(b){const menu=b.closest('.entry-menu');if(menu)menu.open=false;guard(()=>action(b.dataset.action,b.dataset.id))}};
 $('#workspace').onchange=e=>guard(async()=>{
-  if(e.target.dataset.study)return changeStudy(e.target.dataset.study,e.target.value);
+  if(e.target.dataset.study){changeStudy(e.target.dataset.study,e.target.value);if(focusSession)window.scrollTo(0,0);return}
   const calendar=e.target.dataset.calendar;
   if(calendar==='showStreak'||calendar==='showActivities'){
     const visible=e.target.checked;
@@ -503,6 +625,7 @@ setInterval(()=>{
     lastDay=currentDay;render();
   }
   updateDial();
+  if(focusSession&&$('#focusClock'))$('#focusClock').textContent=digits(sessionMs());
   const live=document.querySelectorAll('#workspace [data-running]');
   if(live.length){
     const group=groupSessions(dailyEntries()).find(rows=>rows.at(-1).end===null);
