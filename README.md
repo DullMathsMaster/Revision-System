@@ -31,3 +31,19 @@ To integrate with another Node.js program, import `importCards` from `scripts/im
 Publish the root of main on GitHub Pages. Deploy apps-script/Code.gs privately with the two secret placeholders substituted in the Google editor. ADMIN_URL identifies the owner-only Google deployment. CLOUD_URL can identify a separate deployment available to password-only devices. Each sync request to that deployment must pass a credential derived from the high-entropy diary key. Never publish the secrets or the substituted script. Keep the same encryption key, storage name and snapshot format when updating existing diaries.
 
 For the Sheets/Calendar sync deployment, load apps-script/Sync.gs.template by itself in the same Apps Script project, substituting the authenticated sync credential’s SHA-256 verifier locally. Run setupDiary as the owner and approve the requested Sheets and Calendar access. Publish a new version of the existing sync deployment, keeping the owner deployment pinned to its owner-only version. Existing property-based snapshots are read during migration. The client can continue syncing its diary with the earlier endpoint while Google setup is pending.
+
+## Private study packs
+
+From Dashboard → Revision cards → Browse modules, choose the matching module and **Import study pack**. Preview a local JSON file, then import and wait for Synced. The pack stays inside the encrypted diary and cards use its existing Sheets projection. Keep personal files outside the public Pages checkout.
+
+```json
+{
+  "module": "Example module", "id": "unit-a", "title": "First unit",
+  "sections": [{"title":"Indexing","topic":"Arrays","source":"Lecture 1","blocks":[{"label":"Origin","body":"The first element has index zero."}]}],
+  "cards": [{"id":"origin","topic":"Arrays","kind":"Recall","question":"Which index starts a zero-based array?","answer":"Zero.","source":"Lecture 1"}]
+}
+```
+
+Keep pack and card IDs stable. Reimport replaces the pack's notes and updates matching card text, retaining scheduling and omitted cards. A table block is an array of string rows with headers first. For interactive MCQs use kind MCQ, a stem and four newline-separated choices starting A through D, and an answer starting with the correct letter followed by a full stop. Test using `node scripts/study.test.mjs path-to-pack.json`.
+
+Review schedules due cards. Practice goes through the filtered selection without recording grades. All cards includes earlier standalone cards.

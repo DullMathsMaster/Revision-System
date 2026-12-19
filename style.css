@@ -135,3 +135,25 @@
 }
 .cell[aria-pressed=true]{background:var(--pale);color:inherit}
 .cell:disabled{opacity:.55;cursor:default}
+.studyFilters{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}
+.studyFilters label{flex:1 1 150px;min-width:0;margin:0;font-size:.9rem}
+.studyFilters label:first-child{flex-grow:2}
+.studyFilters select{min-width:0;text-overflow:ellipsis}
+.studyCard,.lesson{margin:14px 0;overflow-wrap:anywhere}
+.studyCard{padding:clamp(16px,4vw,36px)}
+.studyCard small{display:block;margin:6px 0}
+.studyCard .actions,.lesson button{margin-top:16px}
+.studyCard .cardq{max-width:61ch;line-height:1.55;margin:18px 0}
+.feedback{border-left:4px solid var(--green);padding:8px 16px;background:var(--pale);margin-bottom:15px}
+.feedback .note{padding:0}
+.lesson{border-top:1px solid var(--line);margin:0;padding:10px 0}
+.lesson summary{font-weight:650;padding:6px 0}
+.lesson p{max-width:73ch;line-height:1.65;margin:14px 0}
+.lesson small{display:block;margin:4px 0 16px}
+.studyTable{overflow-x:auto}
+.studyTable table{border-collapse:collapse;min-width:28rem;font-variant-numeric:tabular-nums}
+.studyTable :is(td,th){text-align:right;border-bottom:1px solid var(--line);padding:8px}
+.studyTable th{background:var(--pale)}
+.cardText{white-space:pre-line;overflow-wrap:anywhere}
+.studyChoice{display:block;text-align:left;width:100%;margin:6px 0}
+.studyChoice.correct{border:2px solid var(--green);background:var(--pale)}

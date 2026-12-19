@@ -129,15 +129,31 @@ function entriesHtml(rows){
   }).join('')||'<p class="empty">No time recorded for this day yet.</p>';
 }
 function modulePage(){
-  const a=activity(moduleId);const cards=data.cards.filter(c=>c.module===a.id);
+  const a=activity(moduleId), guides=a.guides||[];
+  if(study.module!==moduleId||study.id&&!guides.some(g=>g.id===study.id))selectPack(guides[0]?.id||'');
+  const guide=guides.find(g=>g.id===study.id);
+  const all=data.cards.filter(c=>c.module===a.id&&(!guide||c.pack===guide.id));
+  const cards=all.filter(c=>(!study.topic||c.topic===study.topic)&&(!study.kind||c.kind===study.kind));
   const due=cards.filter(c=>c.due<=Date.now()).sort((a,b)=>a.due-b.due);
-  const c=due[0], rows=data.entries.filter(e=>e.activity===a.id);
-  const time=rows.reduce((s,e)=>s+Math.max(0,(e.end??Date.now())-e.start),0);
-  return `<div class="top"><div><h3>${escapeHtml(a.name)}</h3></div><div>${btn('rename','Edit module')} ${btn('addCard','Add card')}</div></div>
-  <div class="metrics">${[['Study time',duration(time)],['Cards due',due.length],['Reviews',cards.reduce((s,c)=>s+c.reviews,0)]].map(([k,v])=>`<div class="metric"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>
-  <div class="grid"><section class="panel"><h2>Card review</h2>${c?`${c.sample?'<small>Sample card</small>':''}<p class="cardq">${escapeHtml(c.q)}</p>${reveal?`<p class="note">${escapeHtml(c.a)}</p><div class="actions">${btn('again','Again Â· 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:btn('reveal','Show answer')}`:`<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'Add your first question and answer to begin.'}</p>`}</section>
-  <section class="panel"><h2>Last seven days</h2>${Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-i);const ms=total(dailyEntries(day(d)).filter(e=>e.activity===a.id));return `<div class="row"><span>${d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})}</span><small>${duration(ms)}</small></div><div class="bar"><i style="width:${Math.min(100,ms/3600000*25)}%"></i></div>`}).join('')}</section></div>
-  <section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong>${escapeHtml(c.q)}</strong>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
+  const practice=study.page==='Practice';
+  study.index=cards.length?(study.index+cards.length)%cards.length:0;
+  const c=practice?cards[study.index]:due[0];
+  const time=data.entries.filter(e=>e.activity===a.id).reduce((s,e)=>s+Math.max(0,(e.end??Date.now())-e.start),0);
+  const header=`<div class="top"><h3>${escapeHtml(a.name)}</h3><div class="actions">${btn('rename','Edit module')} ${btn('addCard','Add card')} ${btn('importPack','Import study pack')}</div></div>
+  ${studyControls(guides,guide,all)}
+  <div class="metrics">${[['Module time',duration(time)],['Due',due.length+' / '+cards.length],['Reviews',cards.reduce((s,c)=>s+c.reviews,0)]].map(([k,v])=>`<div class="metric"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>`;
+  if(study.page==='Notes'&&guide)return header+studyNotes(guide);
+  const library=()=>`<section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong class="cardText">${escapeHtml(c.q)}</strong><details><summary>Answer</summary><p class="note">${escapeHtml(c.a)}</p><small>${escapeHtml(c.source||"")}</small></details>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
+  if(study.page==='Library')return header+library();
+  const rating=c?`<div class="actions">${btn('again','Again · 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:'';
+  const review=`<section class="panel studyCard"><h2>${practice?'Practice · '+(cards.length?study.index+1:0)+' of '+cards.length:'Card review'}</h2>
+    ${practice?'<small>Practice leaves review dates unchanged.</small>':''}
+    ${c?`<small>${escapeHtml(c.sample?'Sample card':[c.topic,c.kind].filter(Boolean).join(' · '))}</small>
+      ${studyQuestion(c)}
+      ${reveal?`<div class="feedback"><p class="note">${escapeHtml(c.a)}</p><small>${escapeHtml(c.source||'')}</small></div>${practice?'':rating}`:btn('reveal','Show answer','class="primary"')}
+      ${practice?`<div class="actions">${btn('prevStudy','Previous')}${btn('nextStudy',study.index===cards.length-1?'Start again':'Next')}</div>`:''}`:
+      `<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'No cards in this selection.'}</p>`}</section>`;
+  return header+review+(guides.length?'<details class="lesson"><summary>Module activity</summary>':'')+`<section class="panel"><h2>Last seven days</h2>${Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-i);const ms=total(dailyEntries(day(d)).filter(e=>e.activity===a.id));return `<div class="row"><span>${d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})}</span><small>${duration(ms)}</small></div><div class="bar"><i style="width:${Math.min(100,ms/3600000*25)}%"></i></div>`}).join('')}</section>`+(guides.length?'</details>':library());
 }
 const settingsMenu=$('#displaySettings');
 document.addEventListener('click',event=>{
@@ -180,7 +196,7 @@ const area=(label,name,value,required=true)=>`<label>${label}<textarea name="${n
 const localDate=n=>day(new Date(n))+'T'+new Date(n).toTimeString().slice(0,8);
 let submitDialog;
 function dialog(title,fields,save){
-  $('#dialogForm .primary').textContent='Save';$('#dialogTitle').textContent=title;$('#fields').innerHTML=fields;
+  $('#dialogForm .primary').disabled=false;$('#dialogForm .primary').textContent='Save';$('#dialogTitle').textContent=title;$('#fields').innerHTML=fields;
   const newActivity=$('#newActivityFields input');if(newActivity)newActivity.disabled=true;
   submitDialog=save;$('#modal').showModal();
 }
@@ -213,6 +229,7 @@ function logEntry(id){
     });
 }
 async function action(name,id){
+  if(studyAction(name,id))return;
   if(name==='markStreak'||name==='unmarkStreak'){
     if(!editingStreak || !calendarVisible('showStreak') || id>day())return;
     await change(d=>{
@@ -277,10 +294,10 @@ async function action(name,id){
       const q=f.q.trim(),a=f.a.trim();if(!q||!a)throw Error('Enter both a question and an answer.');
       reveal=false;
       if(c)Object.assign(d.cards.find(x=>x.id===id),{q,a});
-      else d.cards.push({id:uid(),module,q,a,due:0,level:0,reviews:0});
+      else d.cards.push({id:uid(),module,q,a,...(study.id?{pack:study.id,topic:study.topic||'General',kind:study.kind||'Recall'}:{}),due:0,level:0,reviews:0});
     }));return;
   }
-  if(name==='reveal'){reveal=true;render();return}
+  if(name==='chooseStudy'||name==='reveal'){study.pick=id;reveal=true;render();return}
   if(name==='again'||name==='got'){
     reveal=false;await change(d=>{const c=d.cards.find(x=>x.id===id);c.reviews++;c.level=name==='again'?0:Math.min(5,c.level+1);c.due=Date.now()+[600000,86400000,259200000,604800000,1209600000,2592000000][c.level]});return;
   }
@@ -295,6 +312,7 @@ $('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dash
 $('#logout, #lock')?.addEventListener('click',()=>location.reload());
 $('#workspace').onclick=e=>{const b=e.target.closest('[data-action]');if(b){const menu=b.closest('.entry-menu');if(menu)menu.open=false;guard(()=>action(b.dataset.action,b.dataset.id))}};
 $('#workspace').onchange=e=>guard(async()=>{
+  if(e.target.dataset.study)return changeStudy(e.target.dataset.study,e.target.value);
   const calendar=e.target.dataset.calendar;
   if(calendar==='showStreak'||calendar==='showActivities'){
     const visible=e.target.checked;
