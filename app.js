@@ -145,10 +145,10 @@ function modulePage(){
   if(study.page==='Notes'&&guide)return header+studyNotes(guide);
   const library=()=>`<section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong class="cardText">${escapeHtml(c.q)}</strong><details><summary>Answer</summary><p class="note">${escapeHtml(c.a)}</p><small>${escapeHtml(c.source||"")}</small></details>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
   if(study.page==='Library')return header+library();
-  const rating=c?`<div class="actions">${btn('again','Again · 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:'';
-  const review=`<section class="panel studyCard"><h2>${practice?'Practice · '+(cards.length?study.index+1:0)+' of '+cards.length:'Card review'}</h2>
+  const rating=c?`<div class="actions">${btn('again','Again Â· 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:'';
+  const review=`<section class="panel studyCard"><h2>${practice?'Practice Â· '+(cards.length?study.index+1:0)+' of '+cards.length:'Card review'}</h2>
     ${practice?'<small>Practice leaves review dates unchanged.</small>':''}
-    ${c?`<small>${escapeHtml(c.sample?'Sample card':[c.topic,c.kind].filter(Boolean).join(' · '))}</small>
+    ${c?`<small>${escapeHtml(c.sample?'Sample card':[c.topic,c.kind].filter(Boolean).join(' Â· '))}</small>
       ${studyQuestion(c)}
       ${reveal?`<div class="feedback"><p class="note">${escapeHtml(c.a)}</p><small>${escapeHtml(c.source||'')}</small></div>${practice?'':rating}`:btn('reveal','Show answer','class="primary"')}
       ${practice?`<div class="actions">${btn('prevStudy','Previous')}${btn('nextStudy',study.index===cards.length-1?'Start again':'Next')}</div>`:''}`:
