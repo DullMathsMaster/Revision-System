@@ -228,16 +228,19 @@ function explainText(value,book,seen=new Set()){
   }
   return html+escapeHtml(value.slice(offset));
 }
-function flynnTable(){
+function isFlynn(entry){
+  return normalTerm(entry.term)===normalTerm(flynnEntry.term);
+}
+function flynnTable(book){
   return '<table class="flynnTable"><caption>Which kind of parallel work is this?</caption>'+
     '<thead><tr><th scope="col">Instruction streams</th><th scope="col">One data stream</th><th scope="col">Many data streams</th></tr></thead>'+
     '<tbody>'+[['One','SISD','SIMD'],['Many','MISD','MIMD']].map(([n,a,b])=>
-      '<tr><th scope="row">'+n+'</th><td>'+explainText(a,gpuGlossary)+'</td><td>'+explainText(b,gpuGlossary)+'</td></tr>').join('')+'</tbody></table>';
+      '<tr><th scope="row">'+n+'</th><td>'+explainText(a,book)+'</td><td>'+explainText(b,book)+'</td></tr>').join('')+'</tbody></table>';
 }
 function termEntry(entry,book){
   const seen=new Set([book.lookup.get(normalTerm(entry.term))]);
   return '<p>'+explainText(entry.definition,book,seen)+'</p><div class="termExample"><strong>Example</strong><p>'+
-    explainText(entry.example,book,seen)+'</p></div>'+(entry===flynnEntry?flynnTable():'');
+    explainText(entry.example,book,seen)+'</p></div>'+(isFlynn(entry)?flynnTable(book):'');
 }
 function openTerms(id,book=glossaryFor(activity(moduleId)?.guides?.find(g=>g.id===study.id))){
   if(!book)return;
@@ -275,11 +278,11 @@ function noteParagraph(block,book,link){
   const entry=Number.isInteger(index)?book.entries[index]:null;
   if(!entry)return '<p>'+(block.label?'<strong class="noteHeading">'+link(block.label)+'</strong>':'')+link(block.body)+'</p>';
   // Keep the original notes accessible alongside the introductory explanation.
-  if(book===gpuGlossary){
-    const flynn=entry===flynnEntry;
+  if(book===gpuGlossary||isFlynn(entry)){
+    const flynn=isFlynn(entry);
     return '<div class="explainedNote"><p>'+link(entry.definition)+'</p>'+
       '<details '+(flynn?'open':'')+'><summary>Worked example</summary><p>'+link(entry.example)+'</p></details>'+
-      (flynn?flynnTable()+'<details><summary>Test yourself · One instruction doubles 16 different values. Which category fits?</summary><p>SIMD. The processor issues the doubling instruction once to 16 lanes. The 16 values are separate data, even if they happen to be equal.</p></details>':'')+
+      (flynn?flynnTable(book)+'<details><summary>Test yourself · One instruction doubles 16 different values. Which category fits?</summary><p>SIMD. The processor issues the doubling instruction once to 16 lanes. The 16 values are separate data, even if they happen to be equal.</p></details>':'')+
       '<details><summary>Course detail</summary><p>'+explainText(block.body,book)+'</p></details></div>';
   }
   return '<p><strong>'+link(block.label)+'</strong></p><p>'+link(block.body)+'</p>';
