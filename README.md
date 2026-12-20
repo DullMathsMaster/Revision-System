@@ -57,3 +57,20 @@ Select **Study cards** at the top of Quick entry or Dashboard, choose a module a
 Study sessions hide elapsed time by default. **Show more** displays it and **Show less** hides it again. **Shuffle** starts a new order for the current selection. Review includes only due cards and Practice includes the whole selection. Changing modes or filters restores the normal order.
 
 Notes use a question from the same topic for ungraded retrieval. GPU packs also have a searchable glossary and tappable definitions. Reference material includes the [GCN3 ISA, table 3.1](https://www.amd.com/content/dam/amd/en/documents/radeon-tech-docs/instruction-set-architectures/gcn3-instruction-set-architecture.pdf#page=26), [OpenCL C specification](https://registry.khronos.org/OpenCL/specs/unified/html/OpenCL_C.html), [Clang frontend](https://clang.llvm.org/index.html) and [ahead-of-time compilation](https://www.intel.com/content/www/us/en/developer/articles/technical/ahead-of-time-compilation.html).
+
+## Interactive notes for any subject
+
+Include a top-level `glossary` array in a private pack. Each entry has a `term`, optional `aliases` array, `definition` and `example`. Give each section a `check` object with a `question` and `answer` for the opening reveal. Use the same topic on at least one card so the section links directly into Practice.
+
+```json
+{
+  "glossary": [{
+    "term": "Sampling rate",
+    "aliases": ["sample rate"],
+    "definition": "The sampling rate tells you how often a device measures a signal each second.",
+    "example": "At 500 samples per second, three seconds of sound give 1,500 readings per channel."
+  }]
+}
+```
+
+The diary links literal terms and aliases in notes and cards. Keep names unique within the pack. Existing GPU guides without a glossary use the built-in computing definitions. Older sections without a check reuse a topic card. The four-way classification follows [LLNL’s introduction to parallel computing](https://hpc.llnl.gov/documentation/tutorials/introduction-parallel-computing-tutorial).

@@ -223,3 +223,20 @@ body button.termLink:hover,body button.termLink:focus-visible{background:var(--p
 .miniCheck p{margin:8px 0}
 .miniCheck summary{padding-bottom:4px}
 @media(max-width:365px){.focusBar .focusTime{order:3;width:100%;justify-content:center}.termIntro{flex-wrap:wrap}}
+.termExample p{margin:4px 0 0}
+.termDialog .row{z-index:2}
+.termDialog .row h2{flex:1;min-width:0}
+.termDialog .row button{flex-shrink:0}
+.lesson .explainedNote{padding:12px 0;border-block-start:1px solid var(--line)}
+.lesson .explainedNote>p{margin:0 0 6px}
+.explainedNote details{background:var(--pale);border-radius:8px;padding:0 12px;margin:6px 0}
+.explainedNote details[open]{padding-bottom:8px}
+.explainedNote details p{margin:4px 0 8px}
+.explainedNote details summary{padding:10px 0;font-size:.95rem}
+.lesson button.termLink{margin:0}
+.noteHeading{display:block;margin-bottom:3px}
+.flynnTable{table-layout:fixed;border-collapse:collapse;width:100%;font-size:.92rem;margin:12px 0}
+.flynnTable caption{font-weight:650;text-align:left;padding:8px 0}
+.flynnTable th,.flynnTable td{padding:8px 4px;overflow-wrap:anywhere;text-align:center;border:1px solid var(--line)}
+.flynnTable th{background:var(--pale)}
+.flynnTable td button.termLink{width:100%;padding-block:6px}

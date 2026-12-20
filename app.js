@@ -10,8 +10,14 @@ function parsePack(raw, moduleName) {
   };
   if(text(raw.module).toLowerCase()!==moduleName.toLowerCase())throw Error('Choose the matching module before importing.');
   const pack=key(raw.id), title=text(raw.title,120);
+  const glossary=(raw.glossary??[]).map(t=>({
+    term:text(t.term,120),aliases:(t.aliases??[]).map(a=>text(a,120)),
+    definition:text(t.definition),example:text(t.example)
+  }));
+  if(glossary.length)makeGlossary(glossary);
   const sections=(raw.sections||[]).map(s=>({
     topic:text(s.topic,80),title:text(s.title,150),source:text(s.source,300),
+    ...(s.check?{check:{question:text(s.check.question),answer:text(s.check.answer)}}:{}),
     blocks:s.blocks.map(b=>{
       if(Array.isArray(b)){
         if(!b.length||!b[0].length||!b.every(r=>Array.isArray(r)&&r.length===b[0].length))throw Error('Check table columns.');
@@ -31,7 +37,7 @@ function parsePack(raw, moduleName) {
     return {pack,ref,q,a:text(c.answer),topic,kind:text(c.kind,40),source:text(c.source,300)};
   });
   if(!cards.length&&!sections.length)throw Error('Empty study pack.');
-  return {guide:{id:pack,title,sections},cards};
+  return {guide:{id:pack,title,sections,...(glossary.length?{glossary}:{})},cards};
 }
 
 function addPack(d,module,raw){
@@ -103,98 +109,160 @@ function studyControls(guides,guide,all,filtersOnly=false){
 }
 // General computing vocabulary. Course notes and practice prompts stay in the diary.
 const gpuTerms=[
-  ['ILP|instruction-level parallelism','Instruction-level parallelism','Find independent instructions in one thread that can make progress at the same time.','While waiting for a load, a thread can calculate an unrelated array index.'],
-  ['TLP|thread-level parallelism','Thread-level parallelism','Use several threads to make progress on independent pieces of work.','A GPU can issue work from another ready wave while the first waits for memory.'],
-  ['RDMA','Remote direct memory access','A device can move data to or from another machine or device’s memory without a CPU copying every byte.','Two accelerators exchange a boundary strip directly. The link still takes time to carry the data.'],
-  ['NUMA','Non-uniform memory access','The time needed to reach a memory location depends on which processor is asking.','A GPU can often read its own memory faster than a neighbour’s memory.'],
-  ['VRAM','Video random-access memory','Memory attached to a graphics device. It stores inputs, outputs and intermediate data for GPU work.','Keeping a matrix in VRAM across several kernels avoids repeated transfers from the host.'],
-  ['PCIe','Peripheral Component Interconnect Express','A connection used to carry data between computer components, including GPUs.','Two transfers sharing the same link can compete for its bandwidth.'],
-  ['CUDA','Compute Unified Device Architecture','NVIDIA’s platform and programming model for running parallel programs on its GPUs.','In CUDA, a block is a group of threads that can share on-chip memory.'],
-  ['SM','Streaming multiprocessor','An NVIDIA hardware unit that schedules and executes groups of threads. Its rough AMD counterpart is a compute unit.','A block needs enough free registers and shared memory on one SM before it can run.'],
-  ['NDRange','N-dimensional range','The full set of work-item coordinates for an OpenCL kernel launch.','A 640 by 480 range can assign one work-item to each of 307,200 pixels.'],
-  ['SISD','Single instruction, single data','One instruction stream operates on one data stream.','A simple scalar processor executes one sequence of operations on individual values.'],
-  ['MISD','Multiple instruction, single data','Several instruction streams operate on one data stream. This is rare in ordinary computing.','As a conceptual example, different algorithms check the same stream of sensor readings.'],
-  ['MIMD','Multiple instruction, multiple data','Independent processors can follow different instruction streams on different data.','One core processes audio while a second core compresses an image.'],
-  ['TFLOP/s|TFLOPs','Tera floating-point operations','Tera means one trillion. A rate of one TFLOP/s means one trillion floating-point operations per second.','A rate of 2,000 billion operations per second equals 2 TFLOP/s.'],
-  ['KMeans|K-means','K-means clustering','An algorithm that groups similar points around K centres. Each point chooses its closest centre, then each centre moves to the mean of its assigned points.','If a point is closer to centre B than its current choice A, it updates its best match. Another lane might keep A.'],
-  ['MGPUSim','Multi-GPU simulator','A program that models GPU execution. The host runs the simulation, while the simulated device has its own clock.','A simulation taking several seconds on a laptop can represent only microseconds of GPU work.'],
-  ['Roofline','Compute and bandwidth limits','A model that estimates how fast a kernel could run. Take the lower of peak arithmetic throughput and memory bandwidth times operations per byte.','At 100 GB/s and 2 FLOPs per byte, memory supplies at most 200 GFLOP/s even if arithmetic hardware can do more.'],
-  ['OpenCL local-memory fence|CLK_LOCAL_MEM_FENCE|local-memory fence','Local memory visibility','OpenCL lets a work-group share a small area of memory. At a group barrier, this flag makes the group’s earlier local writes visible to its members. The barrier makes everyone wait. A fence alone cannot do that.','One thread fills part of a tile. All threads reach barrier(CLK_LOCAL_MEM_FENCE). A neighbour can now read that part safely.'],
-  ['OpenCL','Open Computing Language','A standard for running parallel programs on CPUs, GPUs and other devices. The host launches a function called a kernel.','For image processing, each work-item might calculate the colour of one pixel.'],
-  ['Clang','Compiler front end','Clang reads languages such as C, C++ and OpenCL C, checks their meaning and can translate them into LLVM intermediate representation. LLVM can then optimise the program and generate machine instructions.','A missing semicolon can be caught by Clang before any GPU runs the code.'],
-  ['AOT','Ahead-of-time compilation','Compile for the target device before the program runs. This can save compilation time at first use, but the result must match the target.','A game ships a kernel already compiled for a particular GPU. Launching it still takes time.'],
-  ['JIT','Just-in-time compilation','Compile code at runtime, often for the device actually present. The first run may take longer.','A driver translates portable code the first time a kernel is used and caches the result.'],
-  ['IR','Intermediate representation','A compiler’s working form of a program, between source code and target machine instructions.','An optimiser can simplify x + 0 in the IR before choosing GPU instructions.'],
-  ['lgkmcnt','LDS, GDS, constant and message count','The first letter is a lowercase L. On GCN3 this tracks unfinished operations for local and global data shares, scalar memory fetches and messages issued by one wave.','After a shared-memory read, s_waitcnt lgkmcnt(0) waits for this wave’s tracked operations to finish. It does not make other waves wait.'],
-  ['vmcnt','Vector memory count','On GCN3 this tracks outstanding vector memory instructions for a wave.','s_waitcnt vmcnt(0) waits for those operations to finish before a dependent instruction uses the result.'],
-  ['expcnt','Export count','On GCN3 this tracks exports and certain other operations, including pending write data.','A wait can protect a register from being overwritten while the hardware still needs its value.'],
-  ['s_waitcnt','Scalar wait instruction','An AMD instruction that holds a wave until the specified outstanding-operation counts fall to their thresholds.','A threshold of 0 drains that counter. A threshold of 1 allows one operation to remain.'],
-  ['LDS|local data share','Local data share','Fast on-chip storage shared by work-items in a group. The program decides what to put there.','Load a tile once into LDS and reuse its values in several calculations.'],
-  ['GDS|global data share','Global data share','A dedicated AMD storage resource accessible across compute units. It is distinct from the large main memory of the GPU.','Several work-groups can use GDS for a shared counter.'],
-  ['GCN3','Graphics Core Next, third generation','An AMD GPU architecture. Wave sizes, counters and hardware limits depend on the architecture.','A GCN3 wave has 64 logical work-items. Other architectures can use different widths.'],
-  ['CU|CUs|compute unit|compute units','Compute unit','A GPU hardware block that holds groups of threads and executes their instructions.','A group needs enough registers, shared memory and wave slots on a single CU.'],
-  ['wavefront|wavefronts|wave|waves','Wavefront','A group of work-items that issue instructions together. A mask controls which lanes participate.','If only half of a 64-item wave takes a branch, 32 lanes participate on that path.'],
-  ['work-item|work-items','One logical thread','One instance of a kernel, with an ID and its own private values.','Work-item 7 can use its ID to process array element 7.'],
-  ['work-group|work-groups','Cooperating threads','A set of work-items that can share local memory and meet at a group barrier.','A group of 256 items occupies four 64-item waves.'],
-  ['kernel|kernels','Device function','A function launched across many work-items on a device.','A vector-add kernel can compute one output element per work-item.'],
-  ['SIMT','Single instruction, multiple threads','The programming model lets each thread follow its own logic while hardware groups threads for execution.','Threads can choose different paths through an if statement.'],
-  ['SIMD|SIMD16','Single instruction, multiple data','One instruction operates on several values using parallel lanes. SIMD16 has 16 lanes.','One SIMD16 unit can cover 64 values in four batches of 16.'],
-  ['VGPR|VGPRs','Vector general-purpose register','A register with a separate value for each lane.','Each lane can keep its own array index in the same named VGPR.'],
-  ['SGPR|SGPRs','Scalar general-purpose register','A register holding one shared value for a wave.','The start address of an array can be shared by all lanes.'],
-  ['EXEC','Execution mask','A bit pattern that selects which lanes perform a vector instruction.','On GCN3, 16 set bits mean 16 of the 64 lanes are enabled.'],
-  ['ISA','Instruction set architecture','The instructions and machine state that software can use on a processor.','A compiler selects load, arithmetic and wait instructions from the target ISA.'],
-  ['occupancy','Fraction of occupied wave slots','Divide resident waves by the maximum number the hardware can hold. A waiting wave still occupies a slot.','20 resident waves in 40 slots give 50% occupancy. This says nothing about the number of active lanes.'],
-  ['divergence','Different paths within one wave','Lanes disagree about which branch to take, so hardware may need to issue multiple paths with different masks.','Two waves choosing different paths is fine if each wave agrees internally.'],
-  ['coalescing|coalesced','Combining memory requests','Hardware groups nearby lane accesses into requests for aligned memory segments.','Sixteen adjacent four-byte values can fit in one aligned 64-byte segment.'],
-  ['MSHR|MSHRs','Miss status holding register','A record of a cache line being fetched and the requests waiting for it.','A second request for the same line can join the pending fill. It still has to wait for the data.'],
-  ['TLB|L1VTLB','Translation lookaside buffer','A cache of address translations. A vector TLB helps translate addresses used by vector memory operations.','A TLB hit tells you where to look for data. The data cache can still miss.'],
-  ['DRAM','Dynamic random-access memory','The large memory backing the GPU’s caches. Access typically takes longer than reading on-chip storage.','A cache miss may require fetching a line from DRAM.'],
-  ['GEMM','General matrix multiplication','A standard matrix operation based on multiplying two matrices and optionally scaling and adding a third.','For C = A × B, one output is the dot product of a row of A and a column of B.'],
-  ['FLOP|FLOPs|FLOP/s','Floating-point operations','FLOPs count arithmetic work. FLOP/s measures how fast the work is done.','A fused multiply-add counts as two operations even when it uses one instruction.'],
-  ['FIR','Finite impulse response','A filter that combines a fixed number of input samples with weights to produce each output.','A three-tap filter uses three samples per output. Adjacent outputs can reuse samples.'],
-  ['SLURM','Simple Linux Utility for Resource Management','A job scheduler that allocates resources on a computing cluster.','Requesting more host CPU cores can speed up a simulation without changing the simulated GPU.'],
-  ['H2D','Host to device','Copy data from the host computer to the accelerator.','Send an input array to GPU memory before launching a kernel.'],
-  ['D2H','Device to host','Copy data from the accelerator back to the host.','Return the computed output array to the CPU.'],
-  ['CPI','Cycles per instruction','The number of clock cycles divided by the instructions counted over the same interval and hardware scope.','200 cycles for 100 instructions gives a CPI of 2.'],
-  ['FP32','32-bit floating point','A format that stores a number in four bytes.','A row of 32 FP32 values occupies 128 bytes.'],
-  ['ALU|SALU','Arithmetic logic unit','Hardware that performs arithmetic and logical operations. A scalar ALU works on values shared by a wave.','A scalar instruction can update one shared loop counter.'],
-  ['barrier|barriers','Synchronisation point','All required participants must arrive before any can continue past the barrier.','If some threads skip a group barrier, others may wait indefinitely.']
+  {"term": "Flynn’s taxonomy", "aliases": [], "definition": "Flynn’s taxonomy is a way to classify how a computer does work in parallel. Ask two questions. How many independent sequences of instructions are running? How many separate streams of data are they working on? Each answer can be one or many, giving four combinations.", "example": "Imagine brightening a photo. One instruction adds 10 to eight different pixels at once. That is SIMD because the operation is shared and the pixel values differ. If one core brightens a photo while another decodes audio, each follows its own instructions on its own data. That is MIMD."},
+  {"term": "instruction stream", "aliases": ["instruction streams"], "definition": "An instruction stream is the sequence of commands a processor follows. Two cores can follow independent sequences even if they happen to run the same program.", "example": "Read a pixel, add 10 and store the result. Those three commands form one sequence. Issuing each command to eight lanes together still gives one instruction stream."},
+  {"term": "data stream", "aliases": ["data streams"], "definition": "A data stream is the sequence of values that instructions act on. In Flynn’s taxonomy, count the independent sets of values being processed together.", "example": "Eight lanes that each brighten a different pixel are handling eight sets of values at once. They share the instruction but work on different data."},
+  {"term": "SISD", "aliases": [], "definition": "SISD stands for single instruction stream, single data stream. One processor follows one sequence of commands and operates on one sequence of values.", "example": "A simple processor brightens pixel 1, then pixel 2, then pixel 3. It handles one pixel at a time."},
+  {"term": "SIMD", "aliases": ["SIMD16"], "definition": "SIMD stands for single instruction stream, multiple data streams. One instruction tells several processing lanes to do the same thing to different values at once.", "example": "Adding 10 to four pixels with values 5, 20, 30 and 60 gives 15, 30, 40 and 70 in one vector addition. SIMD16 has 16 lanes."},
+  {"term": "MISD", "aliases": [], "definition": "MISD stands for multiple instruction streams, single data stream. Several independent sequences of commands act on the same incoming data. This arrangement is rare.", "example": "Imagine one sensor sending a stream of temperatures to two processing units. One checks for sudden jumps while the other calculates a moving average. This illustrates the idea of different instructions sharing one input stream."},
+  {"term": "MIMD", "aliases": [], "definition": "MIMD stands for multiple instruction streams, multiple data streams. Each processor can choose its own next instruction and work on its own data.", "example": "One core brightens a photo while another decodes music. The music decoder can move to its next instruction without waiting for the image processor."},
+  {"term": "SIMT", "aliases": [], "definition": "SIMT stands for single instruction, multiple threads. You write the steps for one thread. The GPU runs many copies and groups threads together to issue instructions efficiently.", "example": "Each thread checks whether its pixel is dark. Only some pixels need brightening, so the GPU enables just those threads for the addition."},
+  {"term": "ILP", "aliases": ["instruction-level parallelism"], "definition": "Instruction-level parallelism (ILP) is the overlap of independent operations within one thread. The processor can start a second operation before the first finishes if it already has the inputs it needs.", "example": "A thread requests a pixel from memory. While it waits, it can calculate the address of the next pixel. Adding 10 to the first pixel must wait for its value."},
+  {"term": "TLP", "aliases": ["thread-level parallelism"], "definition": "Thread-level parallelism (TLP) means making progress on several threads during the same period. This gives the GPU other useful work when a thread has to wait.", "example": "While one group of threads waits for pixels to arrive from memory, another group can brighten the pixels it already has."},
+  {"term": "RDMA", "aliases": [], "definition": "Remote direct memory access (RDMA) lets a device transfer data to or from another system’s memory without asking a CPU to copy each piece of data. The connection still limits how quickly the data moves.", "example": "Two computers process neighbouring parts of an image. An RDMA transfer sends the edge pixels directly into a buffer on the second computer."},
+  {"term": "NUMA", "aliases": [], "definition": "Non-uniform memory access (NUMA) means that the time it takes to reach memory depends on where the data sits relative to the processor using it.", "example": "A GPU can read its own image tile quickly. Reading the neighbouring tile from another GPU may take longer because the request must cross a link."},
+  {"term": "VRAM", "aliases": [], "definition": "Video random-access memory (VRAM) is the memory a graphics device uses to hold data such as images, matrices and intermediate results.", "example": "If three GPU functions use the same image, keeping it in VRAM lets all three use it after one transfer from the CPU."},
+  {"term": "PCIe", "aliases": [], "definition": "PCI Express (PCIe) is a connection that carries data between components of a computer, such as a CPU and a graphics card. The components may have to share its transfer capacity.", "example": "If two GPUs share a link that carries 16 GB per second, simultaneous transfers cannot each sustain 16 GB per second in the same direction."},
+  {"term": "CUDA", "aliases": [], "definition": "CUDA is NVIDIA’s platform for writing programs that run on its GPUs. It lets a programmer organise work into threads and groups of threads called blocks.", "example": "An image filter can use one CUDA thread for each pixel and a block of 256 threads for a 16 × 16 patch."},
+  {"term": "SM", "aliases": [], "definition": "A streaming multiprocessor (SM) is the part of an NVIDIA GPU that hosts blocks of threads and runs their instructions. Each SM has a limited supply of registers and shared memory.", "example": "If a block needs 32 KiB of shared memory and an SM has 64 KiB available, at most two such blocks fit, even before checking other limits."},
+  {"term": "NDRange", "aliases": [], "definition": "An NDRange is the complete set of positions assigned to an OpenCL kernel. It can have one, two or three dimensions. Each position identifies one work-item.", "example": "A 640 × 480 image can use a two-dimensional NDRange with 307,200 positions. The work-item at (12, 8) processes the pixel at that coordinate."},
+  {"term": "TFLOP/s", "aliases": ["TFLOPs"], "definition": "A teraflop is a trillion floating-point operations. TFLOP/s tells you how many trillions of those operations a processor performs each second.", "example": "A processor that completes four trillion operations in two seconds averages 2 TFLOP/s."},
+  {"term": "KMeans", "aliases": ["K-means"], "definition": "K-means is a way to divide data into K groups. Each point joins the nearest centre. Each centre then moves to the average position of its points. Repeating these steps improves the grouping.", "example": "With centres at 0 and 10, the points 1 and 3 join the first group and 9 joins the second. The new centres become 2 and 9."},
+  {"term": "MGPUSim", "aliases": [], "definition": "MGPUSim is a program that models how GPUs execute work. The computer running the simulation measures real elapsed time. The model separately calculates how long the simulated GPU takes.", "example": "A laptop spends five seconds simulating a kernel that the model says took 30 microseconds. Use the 30 microseconds when comparing modelled GPU performance."},
+  {"term": "Roofline", "aliases": [], "definition": "The Roofline model estimates the fastest a program could run given two limits. The processor can only do so much arithmetic per second, and memory can only supply so much data. Whichever limit is lower sets the ceiling.", "example": "Memory supplies 100 GB per second and each byte supports two operations. That allows 200 billion operations per second even if the arithmetic units could perform 500 billion."},
+  {"term": "OpenCL local-memory fence", "aliases": ["CLK_LOCAL_MEM_FENCE", "local-memory fence"], "definition": "An OpenCL local-memory fence orders accesses to the memory shared by one work-group. In barrier(CLK_LOCAL_MEM_FENCE), the barrier makes the group wait for everyone to arrive. The flag ensures that members can see the local writes made before the barrier when they continue.", "example": "Thread 0 writes 42 into a shared array. All threads reach the barrier with the local-memory flag. Thread 1 can now read 42 from that slot if nobody overwrites it. A fence alone cannot make thread 1 wait for thread 0 to arrive."},
+  {"term": "OpenCL", "aliases": [], "definition": "OpenCL stands for Open Computing Language. It is a standard for writing parallel programs that can run on devices such as CPUs and GPUs. A program on the host computer chooses the device and launches the work.", "example": "An image editor can launch an OpenCL function once for every pixel, using the same code on different input values."},
+  {"term": "Clang", "aliases": [], "definition": "Clang is the part of a compiler that reads source code such as C, C++ or OpenCL C. It checks that the code makes sense and translates it into a form other compiler tools can work with.", "example": "For the statement y = x + 1, Clang checks that x exists and can be added to 1. Later compiler stages choose the actual instruction the GPU will execute."},
+  {"term": "AOT", "aliases": ["ahead-of-time compilation"], "definition": "AOT stands for ahead-of-time compilation. It means translating a program into instructions for its target processor before the program runs. This saves translation work at startup, provided the code matches the device.", "example": "A developer builds a GPU kernel for a particular graphics card and ships the compiled version. The user can launch it without first compiling that kernel."},
+  {"term": "JIT", "aliases": ["just-in-time compilation"], "definition": "JIT stands for just-in-time compilation. It means translating code into instructions while the program is running, often using information about the device that is actually present.", "example": "A graphics driver compiles a kernel the first time you use a filter. If it saves the result, the next use can start faster."},
+  {"term": "IR", "aliases": ["intermediate representation"], "definition": "An intermediate representation (IR) is the working version of a program that a compiler uses between reading the source and writing machine instructions. It gives the compiler a convenient place to simplify operations.", "example": "For ordinary integer arithmetic, the compiler can turn x + 0 into x in its IR. The GPU then has no addition to perform."},
+  {"term": "lgkmcnt", "aliases": [], "definition": "lgkmcnt is a counter that tells an AMD GCN3 wave how many operations of certain kinds are still unfinished. Its name starts with a lowercase L. It covers local and global data shares, constant reads through scalar memory, and messages.", "example": "A wave asks for a value from shared memory and needs it for an addition. The instruction s_waitcnt lgkmcnt(0) makes this wave wait until all operations tracked by that counter finish. Other waves can still run."},
+  {"term": "vmcnt", "aliases": [], "definition": "vmcnt is the vector memory counter. It tracks memory instructions that a GCN3 wave has issued for its lanes and that have yet to finish.", "example": "A wave requests 64 pixel values. Before using them, s_waitcnt vmcnt(0) waits for all tracked vector memory operations to complete. The counter counts outstanding instructions rather than individual pixels."},
+  {"term": "expcnt", "aliases": [], "definition": "expcnt is the export counter on GCN3. It tracks some operations that still need to take data from registers, including exports and certain writes. Reusing those registers too early could change the outgoing data.", "example": "A wave sends a result from a register. A wait for expcnt(0) can keep the wave from reusing the register until the hardware has taken the data."},
+  {"term": "s_waitcnt", "aliases": [], "definition": "s_waitcnt is an AMD instruction that makes one wave wait until selected counters fall to a specified value or lower. It lets the wave do independent work before it needs a pending result.", "example": "If three reads are outstanding, a threshold of one lets the wave continue once at most one remains. A threshold of zero requires all three to finish."},
+  {"term": "LDS", "aliases": ["local data share"], "definition": "The local data share (LDS) is a small, fast area of memory on an AMD GPU that threads in a work-group can share. The programmer chooses which data to keep there.", "example": "A group loads a patch of an image into LDS once. After synchronising, several threads can read the same neighbouring pixels without fetching them again from device memory."},
+  {"term": "GDS", "aliases": ["global data share"], "definition": "The global data share (GDS) is a small AMD storage area that different compute units can access. It lets groups on separate units share information beyond their own local memory.", "example": "Two groups running on different units can use an atomic operation to update a common counter in GDS. Each group’s LDS would be private to that group."},
+  {"term": "GCN3", "aliases": [], "definition": "GCN3 is the third generation of AMD’s Graphics Core Next GPU architecture. It specifies how the hardware groups threads, runs instructions and handles memory.", "example": "A GCN3 wave contains 64 work-items. Use that width in calculations about this architecture even if a newer device offers a different width."},
+  {"term": "CU", "aliases": ["CUs", "compute unit", "compute units"], "definition": "A compute unit (CU) is a part of an AMD GPU that runs groups of threads. Each group needs space on one CU for its registers, local memory and waves.", "example": "A CU has 64 KiB of local memory. If each group needs 24 KiB, two groups fit. The remaining 16 KiB cannot hold a third group."},
+  {"term": "wavefront", "aliases": ["wavefronts", "wave", "waves"], "definition": "A wavefront, often called a wave, is a set of GPU threads that receive an instruction together. Each thread has its own data, and the hardware can temporarily disable some threads.", "example": "A GCN3 wave handles 64 pixels. If 12 pixels need a correction, only the 12 corresponding threads update their pixels during that instruction."},
+  {"term": "work-item", "aliases": ["work-items"], "definition": "A work-item is one logical copy of a parallel function. Each copy gets an identifier so it can find its own part of the input.", "example": "When adding two arrays, work-item 7 reads A[7] and B[7] and writes their sum to C[7]."},
+  {"term": "work-group", "aliases": ["work-groups"], "definition": "A work-group is a set of work-items that can share local memory and wait for each other at a barrier. One group can contain several waves.", "example": "A group of 256 work-items occupies four waves of 64. A group barrier can coordinate all four waves while they build a shared tile."},
+  {"term": "kernel", "aliases": ["kernels"], "definition": "A kernel is a function that the host program asks a device to run across many work-items. The code describes what one work-item should do.", "example": "A vector addition kernel says to add A[i] and B[i]. Launching it for 1,000 different values of i produces 1,000 sums."},
+  {"term": "VGPR", "aliases": ["VGPRs"], "definition": "A vector general-purpose register (VGPR) holds a separate value for each lane in a wave. The same register name therefore refers to many values.", "example": "When 64 threads process different pixels, one VGPR can hold their 64 different pixel indices. At four bytes each, the values occupy 256 bytes."},
+  {"term": "SGPR", "aliases": ["SGPRs"], "definition": "A scalar general-purpose register (SGPR) holds a single value that the whole wave can use. This saves space when every thread needs the same information.", "example": "All 64 threads read from the same array. A pair of 32-bit SGPRs can hold its shared 64-bit starting address, while individual offsets vary by lane."},
+  {"term": "EXEC", "aliases": ["execution mask"], "definition": "EXEC is the execution mask. It holds one bit for each logical lane, and that bit tells the GPU whether the lane participates in a vector instruction.", "example": "If the first four bits are 1, 0, 1, 0, lanes 0 and 2 update their results. Lanes 1 and 3 keep their previous values."},
+  {"term": "ISA", "aliases": ["instruction set architecture"], "definition": "An instruction set architecture (ISA) describes the instructions a processor understands, the registers programs can use and what each instruction does.", "example": "To translate a line of source code, a compiler chooses the target processor’s instructions for loading a value, adding one and storing the result."},
+  {"term": "occupancy", "aliases": [], "definition": "Occupancy is the fraction of available wave slots currently in use. A wave keeps its slot even while waiting for data, so high occupancy can coexist with little useful work.", "example": "A compute unit holding 20 waves out of a possible 40 has 50% occupancy. If all 20 are waiting for memory, none can issue its next instruction."},
+  {"term": "divergence", "aliases": ["branch divergence"], "definition": "Branch divergence occurs when threads in one wave choose different paths through a decision. The wave may need to run each path separately with different threads enabled.", "example": "Of 64 pixels, 48 need brightening and 16 need darkening. If each path takes one instruction, only 64 of 128 available lane slots do useful work across the two instructions."},
+  {"term": "coalescing", "aliases": ["coalesced"], "definition": "Memory coalescing is how the GPU combines nearby memory accesses from different lanes into fewer requests. How many requests it needs depends on which aligned regions contain the data.", "example": "Sixteen adjacent four-byte values fit into one aligned 64-byte region. Move the starting address forward four bytes and the same values now span two regions."},
+  {"term": "MSHR", "aliases": ["MSHRs"], "definition": "A miss status holding register (MSHR) records a block of data that a cache has requested and which operations are waiting for it. Another request for the same block can join the first.", "example": "A cache receives requests for A, B and A before anything returns. With enough space, it starts two fetches. The second request for A waits on the existing fetch."},
+  {"term": "TLB", "aliases": ["L1VTLB"], "definition": "A translation lookaside buffer (TLB) remembers how a program’s memory addresses map to physical memory. The L1VTLB handles translations for vector accesses.", "example": "The TLB can tell the GPU where a pixel is stored even when the pixel itself is missing from the data cache. A translation hit can therefore accompany a data miss."},
+  {"term": "DRAM", "aliases": [], "definition": "Dynamic random-access memory (DRAM) holds large amounts of data outside the processor’s small, fast caches. Accessing it usually takes longer than reading a nearby cached copy.", "example": "The first read of an image block may fetch it from DRAM. A nearby pixel can then be available in the same cached block."},
+  {"term": "GEMM", "aliases": [], "definition": "General matrix multiplication (GEMM) combines rows of one matrix with columns of another. Each output comes from multiplying matching elements and adding the products. The general operation also allows scaling and adding another matrix.", "example": "A row containing 2 and 3 meets a column containing 4 and 5. Their contribution to one output is 2 × 4 + 3 × 5 = 23."},
+  {"term": "FLOP", "aliases": ["FLOPs", "FLOP/s"], "definition": "A FLOP is one floating-point operation, such as adding two decimal-valued measurements. FLOPs count work, while FLOP/s measures the rate of doing that work.", "example": "Computing a × b + c involves a multiplication and an addition. That counts as two FLOPs even if the processor uses one fused instruction."},
+  {"term": "FIR", "aliases": [], "definition": "A finite impulse response (FIR) filter computes each output from a fixed number of input samples. It multiplies each sample by a weight and adds the results.", "example": "A three-sample moving average uses weights of one third. For samples 3, 6 and 9 the result is 6. The next output reuses 6 and 9 and adds one new sample."},
+  {"term": "SLURM", "aliases": [], "definition": "Slurm is a scheduler that decides when a job can run on a computing cluster and which resources it receives. Its name comes from Simple Linux Utility for Resource Management.", "example": "A job asks for four CPU cores to run MGPUSim. That gives the simulator four real cores. The number of simulated GPU compute units is a separate setting."},
+  {"term": "H2D", "aliases": [], "definition": "H2D means host to device. It describes copying input from the host computer into memory used by an accelerator such as a GPU.", "example": "Before a GPU brightens a photo, the CPU can send the original pixels to GPU memory. That transfer contributes to total application time."},
+  {"term": "D2H", "aliases": [], "definition": "D2H means device to host. It describes copying results from an accelerator back to memory where the host computer can use them.", "example": "Once the GPU finishes an image filter, the application copies the new pixels back so the CPU can save the image."},
+  {"term": "CPI", "aliases": ["cycles per instruction"], "definition": "Cycles per instruction (CPI) is the average number of clock cycles per instruction over a measurement period. Both counts must come from the same part of the machine.", "example": "If a unit takes 200 cycles to complete 100 instructions, its CPI is 2. This average can include cycles when the unit was waiting."},
+  {"term": "FP32", "aliases": [], "definition": "FP32 is a way of storing a floating-point number in 32 bits, or four bytes. This size lets you convert a count of values into a memory requirement.", "example": "A row of 32 FP32 values occupies 128 bytes. Moving forward by five elements moves the address by 20 bytes."},
+  {"term": "ALU", "aliases": ["SALU"], "definition": "An arithmetic logic unit (ALU) performs operations such as addition and comparison. A scalar ALU (SALU) can do an operation once when a whole wave needs the same result.", "example": "If every thread uses the same loop counter, a scalar instruction can increment that counter once for the whole wave."},
+  {"term": "barrier", "aliases": ["barriers"], "definition": "A barrier is a point where every required participant must arrive before anyone continues. It keeps a fast thread from starting the next stage while another is still working on the previous stage.", "example": "Two threads load opposite halves of an image tile. If both reach the barrier, neither can move to the reading stage before the other has finished its loading stage."},
+  {"term": "latency", "aliases": [], "definition": "Latency is the time between asking for something and getting the result. To measure it, follow one request from start to finish.", "example": "If a memory request starts at cycle 100 and its data arrives at cycle 500, its latency is 400 cycles. Running another wave during that wait keeps the GPU busy without shortening the wait."},
+  {"term": "throughput", "aliases": [], "definition": "Throughput is the amount of work completed per unit of time. It tells you how quickly a whole batch moves through a system.", "example": "A GPU that finishes 1,000 images in 2 seconds has a throughput of 500 images per second. Several images can overlap, so one image need not take exactly 2 milliseconds."},
+  {"term": "lane", "aliases": ["lanes"], "definition": "A lane is one position in a parallel operation. Each active lane applies the shared instruction to its own value. A physical lane can serve different logical positions over successive cycles.", "example": "A 16-lane unit handles 16 values per batch. Four batches cover 64 logical positions."},
+  {"term": "thread", "aliases": ["threads"], "definition": "A thread is one sequence of work in a running program. Each thread can keep its own values even when thousands of threads use the same code.", "example": "Two threads run the same image filter. One updates pixel 7 while the other updates pixel 8."},
+  {"term": "register", "aliases": ["registers"], "definition": "A register is a small, fast storage location inside a processor. Instructions use registers to keep values they need immediately.", "example": "To calculate (a + b) × c, the processor can keep the sum in a register until the multiplication uses it."},
+  {"term": "dispatch", "aliases": [], "definition": "Dispatch is the step that assigns a waiting block of work to hardware that has enough resources to run it.", "example": "A group needs 24 KiB of local memory. A compute unit with only 16 KiB free cannot take it yet, so the group must wait or use another unit."},
+  {"term": "memory fence", "aliases": ["fence", "fences"], "definition": "A memory fence is a rule about the order in which a thread’s memory operations can take effect. Its scope says which other participants the rule covers.", "example": "A producer writes data and then signals that it is ready. The producer and consumer need matching ordering and signalling so that seeing the signal also means the data is ready."},
+  {"term": "race condition", "aliases": ["race"], "definition": "A race condition occurs when the order in which threads access shared state can change the result. A timing change can make the same program appear to work on one run and fail on another.", "example": "Two threads both read a counter at 7. Each computes 8 and writes it back. The counter finishes at 8 even though two increments should have produced 9."},
+  {"term": "atomicity", "aliases": ["atomic operation", "atomic operations"], "definition": "Atomicity means an operation takes effect as one indivisible update from the point of view of competing operations at the same scope.", "example": "Two threads use atomic increments on a counter starting at 7. One takes it to 8 and the other to 9. Neither increment disappears."},
+  {"term": "spilling", "aliases": ["register spilling"], "definition": "Register spilling happens when a compiler has more live values than it can keep in registers. It moves some values into memory and reloads them later, adding work.", "example": "If a loop needs a temporary value again in ten instructions, the processor may have to store it now and load it back before the next use."},
+  {"term": "scoreboarding", "aliases": [], "definition": "Scoreboarding is a way for hardware to track which results are ready and which instructions must wait for them.", "example": "A load will write register R1. An addition that reads R1 must wait for the load. An operation using only R2 and R3 has no such dependency."},
+  {"term": "Tomasulo’s algorithm", "aliases": ["Tomasulo"], "definition": "Tomasulo’s algorithm lets a processor execute an instruction as soon as its inputs and hardware are ready. It tags pending results so instructions can wait for the correct values even when register names are reused.", "example": "A division takes many cycles. An addition that needs its result waits, while an independent multiplication written later in the program can run first."},
+  {"term": "Amdahl’s law", "aliases": [], "definition": "Amdahl’s law explains why speeding up only part of a fixed job limits the improvement you can get overall. The time spent on the unchanged part sets a lower bound on the total time.", "example": "A 100-second job includes 10 seconds of serial work. Even if the other 90 seconds became instantaneous, the job would still take 10 seconds. The greatest possible speedup is 100 ÷ 10 = 10 times."},
+  {"term": "strong scaling", "aliases": [], "definition": "Strong scaling measures how much faster a fixed problem finishes when you give it more processors.", "example": "One GPU processes 1,000 images in 20 seconds. Two GPUs process the same 1,000 images in 12 seconds, giving a speedup of 20 ÷ 12 ≈ 1.67."},
+  {"term": "weak scaling", "aliases": [], "definition": "Weak scaling measures how well runtime holds steady as the amount of work grows in proportion to the number of processors.", "example": "One GPU processes 500 images in 10 seconds. Two GPUs processing 1,000 images in the same 10 seconds would show ideal weak scaling."},
+  {"term": "arithmetic intensity", "aliases": [], "definition": "Arithmetic intensity is the amount of arithmetic performed for each byte moved through a specified level of memory. Reusing a value can increase the work done per byte.", "example": "Adding two FP32 inputs and writing one FP32 result moves 12 bytes for one addition in a simple streaming model. That gives 1/12 FLOPs per byte."},
+  {"term": "bandwidth", "aliases": [], "definition": "Memory bandwidth is the amount of data a memory system can transfer per second. A program that moves a lot of data can run out of bandwidth before it runs out of arithmetic capacity.", "example": "At a sustained rate of 100 GB per second, reading 2 GB takes 0.02 seconds, or 20 milliseconds."},
+  {"term": "bank conflict", "aliases": ["bank conflicts"], "definition": "A bank conflict occurs when simultaneous accesses need different words from the same memory bank and the bank cannot serve all of them together. The requests then take extra rounds.", "example": "With 32 banks and one word per bank per round, words 0 and 32 both use bank 0. Reading both requires two rounds."},
+  {"term": "tiling", "aliases": ["tile", "tiles"], "definition": "Tiling divides a large problem into smaller pieces that fit in fast memory. Threads can reuse a piece before moving on to the next one.", "example": "A group loads a 16 × 16 patch of pixels into local memory. Neighbouring output pixels reuse many of the same inputs, so the group can fetch them once."},
+  {"term": "transpose", "aliases": [], "definition": "A matrix transpose swaps rows and columns. An element at row i and column j moves to row j and column i.", "example": "A two-row matrix with rows [1, 2, 3] and [4, 5, 6] becomes a three-row matrix with rows [1, 4], [2, 5] and [3, 6]."}
 ];
-const termLookup=new Map();
-gpuTerms.forEach(([names],i)=>names.split('|').forEach(n=>termLookup.set(n.toLowerCase(),i)));
-const termPattern=new RegExp('\\b(?:'+[...termLookup.keys()].sort((a,b)=>b.length-a.length).join('|')+')\\b','gi');
-function gpuGuide(guide){return /\bGPU\b|\bGCN3\b/i.test(guide?.title||'')}
-function explainText(value,enabled,seen=new Set()){
-  if(!enabled)return escapeHtml(value);
+// Match literal phrases, including punctuation in names such as C++ or Flynn's.
+function normalTerm(value){
+  return value.replace(/[‘’]/g,"'").toLowerCase();
+}
+function makeGlossary(entries){
+  const lookup=new Map();
+  for(const [index,entry] of entries.entries()){
+    for(const name of [entry.term,...(entry.aliases||[])]){
+      const key=normalTerm(name);
+      if(lookup.has(key)&&lookup.get(key)!==index)throw Error('Ambiguous glossary term: '+name);
+      lookup.set(key,index);
+    }
+  }
+  const words=[...lookup.keys()].sort((a,b)=>b.length-a.length)
+    .map(s=>s.replace(/[.*+?^$()|[\]\\]/g,'\\$&').replaceAll("'", "['‘’]"));
+  const pattern=new RegExp("(?<![\\p{L}\\p{N}_])(?:"+words.join('|')+")(?![\\p{L}\\p{N}_])",'giu');
+  return {entries,lookup,pattern};
+}
+const gpuGlossary=makeGlossary(gpuTerms);
+const flynnEntry=gpuTerms[gpuGlossary.lookup.get(normalTerm('Flynn’s taxonomy'))];
+const glossaries=new WeakMap();
+function glossaryFor(guide){
+  if(!guide)return null;
+  if(!guide.glossary?.length)return /\bGPU\b|\bGCN3\b/i.test(guide.title)?gpuGlossary:null;
+  if(!glossaries.has(guide))glossaries.set(guide,makeGlossary(guide.glossary));
+  return glossaries.get(guide);
+}
+function explainText(value,book,seen=new Set()){
+  if(!book)return escapeHtml(value);
   let html='',offset=0;
-  for(const match of value.matchAll(termPattern)){
-    const word=match[0],index=termLookup.get(word.toLowerCase());
-    if(seen.has(index))continue;
+  for(const match of value.matchAll(book.pattern)){
+    const word=match[0],index=book.lookup.get(normalTerm(word));
+    if(index===undefined||seen.has(index))continue;
     seen.add(index);
     html+=escapeHtml(value.slice(offset,match.index))+btn('defineTerm',escapeHtml(word),'class="termLink" data-id="'+index+'"');
     offset=match.index+word.length;
   }
   return html+escapeHtml(value.slice(offset));
 }
-function termEntry([names,title,definition,example]){
-  return '<h3>'+escapeHtml(title)+'</h3><p>'+escapeHtml(definition)+'</p><p class="termExample">'+escapeHtml(example)+'</p>';
+function flynnTable(){
+  return '<table class="flynnTable"><caption>Which kind of parallel work is this?</caption>'+
+    '<thead><tr><th scope="col">Instruction streams</th><th scope="col">One data stream</th><th scope="col">Many data streams</th></tr></thead>'+
+    '<tbody>'+[['One','SISD','SIMD'],['Many','MISD','MIMD']].map(([n,a,b])=>
+      '<tr><th scope="row">'+n+'</th><td>'+explainText(a,gpuGlossary)+'</td><td>'+explainText(b,gpuGlossary)+'</td></tr>').join('')+'</tbody></table>';
 }
-function openTerms(id){
-  const item=gpuTerms[id];
+function termEntry(entry,book){
+  const seen=new Set([book.lookup.get(normalTerm(entry.term))]);
+  return '<p>'+explainText(entry.definition,book,seen)+'</p><div class="termExample"><strong>Example</strong><p>'+
+    explainText(entry.example,book,seen)+'</p></div>'+(entry===flynnEntry?flynnTable():'');
+}
+function openTerms(id,book=glossaryFor(activity(moduleId)?.guides?.find(g=>g.id===study.id))){
+  if(!book)return;
+  const item=book.entries[id];
   const popup=document.createElement('dialog');
   popup.className='termDialog';
-  popup.setAttribute('aria-labelledby','termTitle');
-  popup.innerHTML='<div class="row"><h2 id="termTitle">'+(item?escapeHtml(item[0].split('|')[0]):'GPU glossary')+'</h2><button type="button" autofocus>Close</button></div>'+
-    (item?termEntry(item):'<input type="search" placeholder="Find a term" aria-label="Find a term">'+
-      [...gpuTerms].sort((a,b)=>a[0].localeCompare(b[0])).map(t=>'<details><summary>'+escapeHtml(t[0].split('|')[0])+'</summary>'+termEntry(t)+'</details>').join('')+'<p hidden>No terms found.</p>');
+  const heading='termTitle-'+document.querySelectorAll('.termDialog').length;
+  popup.setAttribute('aria-labelledby',heading);
+  const sorted=[...book.entries].sort((a,b)=>a.term.localeCompare(b.term));
+  popup.innerHTML='<div class="row"><h2 id="'+heading+'">'+(item?escapeHtml(item.term):'Glossary')+'</h2><button type="button" autofocus>Close</button></div>'+
+    (item?termEntry(item,book):'<input type="search" placeholder="Find a term" aria-label="Find a term">'+
+      sorted.map(t=>'<details><summary>'+escapeHtml(t.term)+'</summary>'+termEntry(t,book)+'</details>').join('')+'<p hidden>No terms found.</p>');
   document.body.append(popup);
   popup.querySelector('button').onclick=()=>popup.close();
+  popup.onclick=e=>{
+    const link=e.target.closest('[data-action="defineTerm"]');
+    if(link)openTerms(link.dataset.id,book);
+  };
   popup.onclose=()=>popup.remove();
   popup.oninput=e=>{
-    const query=e.target.value.trim().toLowerCase().replace('igkmcnt','lgkmcnt');
+    const query=normalTerm(e.target.value.trim()).replace('igkmcnt','lgkmcnt');
     let count=0;
-    popup.querySelectorAll('details').forEach(d=>{
-      d.hidden=!d.textContent.toLowerCase().includes(query);
+    popup.querySelectorAll('details').forEach((d,i)=>{
+      const t=sorted[i];
+      d.hidden=!normalTerm([t.term,...(t.aliases||[]),t.definition,t.example].join(' ')).includes(query);
       if(!d.hidden)count++;
     });
     popup.lastElementChild.hidden=!!count;
@@ -202,16 +270,31 @@ function openTerms(id){
   popup.showModal();
 }
 
+function noteParagraph(block,book,link){
+  const index=block.label&&book?.lookup.get(normalTerm(block.label));
+  const entry=Number.isInteger(index)?book.entries[index]:null;
+  if(!entry)return '<p>'+(block.label?'<strong class="noteHeading">'+link(block.label)+'</strong>':'')+link(block.body)+'</p>';
+  // Keep the original notes accessible alongside the introductory explanation.
+  if(book===gpuGlossary){
+    const flynn=entry===flynnEntry;
+    return '<div class="explainedNote"><p>'+link(entry.definition)+'</p>'+
+      '<details '+(flynn?'open':'')+'><summary>Worked example</summary><p>'+link(entry.example)+'</p></details>'+
+      (flynn?flynnTable()+'<details><summary>Test yourself · One instruction doubles 16 different values. Which category fits?</summary><p>SIMD. The processor issues the doubling instruction once to 16 lanes. The 16 values are separate data, even if they happen to be equal.</p></details>':'')+
+      '<details><summary>Course detail</summary><p>'+explainText(block.body,book)+'</p></details></div>';
+  }
+  return '<p><strong>'+link(block.label)+'</strong></p><p>'+link(block.body)+'</p>';
+}
+
 
 function retrievalCheck(guide,section){
   const options=data.cards.filter(c=>c.module===moduleId&&c.pack===guide.id&&c.topic===section.topic);
-  const card=options.find(c=>c.kind==='Short answer')||options.find(c=>c.kind==='Recall')||options[0];
+  const card=section.check?{q:section.check.question,a:section.check.answer}:options.find(c=>c.kind==='Short answer')||options.find(c=>c.kind==='Recall')||options[0];
   if(!card)return '';
-  return '<aside class="miniCheck"><strong>Try it first</strong><p class="cardText">'+escapeHtml(card.q)+'</p><details><summary>Check your answer</summary><p>'+explainText(card.a,gpuGuide(guide))+'</p></details></aside>';
+  return '<aside class="miniCheck"><strong>Try it first</strong><p class="cardText">'+escapeHtml(card.q)+'</p><details><summary>Check your answer</summary><p>'+explainText(card.a,glossaryFor(guide))+'</p></details></aside>';
 }
 function studyNotes(guide){
-  const enabled=gpuGuide(guide);
-  const intro=enabled?'<div class="termIntro"><small>Tap an underlined term for an example.</small>'+btn('glossary','GPU glossary')+'</div>':'';
+  const enabled=glossaryFor(guide);
+  const intro=enabled?'<div class="termIntro"><small>Tap an underlined term for an example.</small>'+btn('glossary',enabled===gpuGlossary?'GPU glossary':'Glossary')+'</div>':'';
 
   return intro+guide.sections.filter(s=>!study.topic||s.topic===study.topic).map(s=>{
     const seen=new Set();
@@ -220,8 +303,9 @@ function studyNotes(guide){
     retrievalCheck(guide,s)+s.blocks.map(b=>Array.isArray(b)?'<div class="studyTable"><table>'+b.map((row,i)=>{
       const tag=i?'td':'th';
       return '<tr>'+row.map(v=>'<'+tag+'>'+escapeHtml(v)+'</'+tag+'>').join('')+'</tr>';
-    }).join('')+'</table></div>':'<p>'+(b.label?'<strong>'+link(b.label)+'. </strong>':'')+link(b.body)+'</p>').join('')+
-    btn('practiseTopic','Practise this topic','data-id="'+escapeHtml(s.topic)+'"')+'</details>';
+    }).join('')+'</table></div>':noteParagraph(b,enabled,link)).join('')+
+    (data.cards.some(c=>c.module===moduleId&&c.pack===guide.id&&c.topic===s.topic)?
+      btn('practiseTopic','Practise this topic','data-id="'+escapeHtml(s.topic)+'"'):'')+'</details>';
   }).join('');
 }
 function changeStudy(field,value){
@@ -273,7 +357,7 @@ function studyAction(name,id){
   return true;
 }
 
-function studyQuestion(card,enabled=false){
+function studyQuestion(card,enabled=null){
   const lines=card.q.split('\n');
   if(card.kind!=='MCQ'||lines.length!==5||!/^([A-D])\./.test(card.a))
     return '<p class="cardq">'+explainText(card.q,enabled)+'</p>';
@@ -512,14 +596,14 @@ function focusPage(a,guide,guides,all,cards,due,c,practice){
     ${filters?`<details class="focusFilters"><summary>${escapeHtml([label,study.topic,study.kind].filter(Boolean).join(' · '))} <span>Filters</span></summary>${filters}</details>`:''}
     <div class="focusModes">${modes.map(m=>btn('studyPage',m,'data-id="'+m+'" aria-pressed="'+(m===study.page)+'"')).join('')}</div>`;
   if(study.page==='Notes'&&guide)return toolbar+studyNotes(guide);
-  const answer=c&&reveal?`<div class="feedback"><p class="note">${explainText(c.a,gpuGuide(guide))}</p><small>${escapeHtml(c.source||'')}</small></div>`:'';
+  const answer=c&&reveal?`<div class="feedback"><p class="note">${explainText(c.a,glossaryFor(guide))}</p><small>${escapeHtml(c.source||'')}</small></div>`:'';
   const controls=!c?'':practice?
     btn('prevStudy','Previous')+(!reveal?btn('reveal','Show answer','class="primary"'):'')+
       btn('nextStudy',study.index===cards.length-1?'Restart':'Next',reveal?'class="primary"':''):
     reveal?btn('again','Again · 10 min',`data-id="${c.id}"`)+btn('got','Remembered',`class="primary" data-id="${c.id}"`):btn('reveal','Show answer','class="primary"');
   return toolbar+`<article class="panel focusCard">
     <div class="focusMeta"><strong>${escapeHtml(c?[c.topic,c.kind].filter(Boolean).join(' · ')||'Flashcard':'Review')}</strong><span>${count}</span>${shuffleButton(practice?cards.length:due.length)}</div>
-    <div class="focusBody" aria-live="polite">${c?studyQuestion(c)+answer:cards.length?'<h2>All caught up</h2><p>Switch to Practice to keep going or end your session.</p>':'No cards match these filters.'}</div>
+    <div class="focusBody" aria-live="polite">${c?studyQuestion(c,glossaryFor(guide))+answer:cards.length?'<h2>All caught up</h2><p>Switch to Practice to keep going or end your session.</p>':'No cards match these filters.'}</div>
     ${practice?'<small>Practice leaves review dates unchanged.</small>':''}
     </article><div class="focusActions">${controls}</div>`;
 }
@@ -538,14 +622,14 @@ function modulePage(){
   ${studyControls(guides,guide,all)}
   <div class="metrics">${[['Module time',duration(time)],['Due',due.length+' / '+cards.length],['Reviews',cards.reduce((s,c)=>s+c.reviews,0)]].map(([k,v])=>`<div class="metric"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>`;
   if(study.page==='Notes'&&guide)return header+studyNotes(guide);
-  const library=()=>`<section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong class="cardText">${escapeHtml(c.q)}</strong><details><summary>Answer</summary><p class="note">${explainText(c.a,gpuGuide(guide))}</p><small>${escapeHtml(c.source||"")}</small></details>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
+  const library=()=>`<section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong class="cardText">${escapeHtml(c.q)}</strong><details><summary>Answer</summary><p class="note">${explainText(c.a,glossaryFor(guide))}</p><small>${escapeHtml(c.source||"")}</small></details>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
   if(study.page==='Library')return header+library();
   const rating=c?`<div class="actions">${btn('again','Again · 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:'';
   const review=`<section class="panel studyCard"><div class="row"><h2>${practice?'Practice · '+(cards.length?study.index+1:0)+' of '+cards.length:'Card review'}</h2>${shuffleButton(queue.length)}</div>
     ${practice?'<small>Practice leaves review dates unchanged.</small>':''}
     ${c?`<small>${escapeHtml(c.sample?'Sample card':[c.topic,c.kind].filter(Boolean).join(' · '))}</small>
-      ${studyQuestion(c,gpuGuide(guide))}
-      ${reveal?`<div class="feedback"><p class="note">${explainText(c.a,gpuGuide(guide))}</p><small>${escapeHtml(c.source||'')}</small></div>${practice?'':rating}`:btn('reveal','Show answer','class="primary"')}
+      ${studyQuestion(c,glossaryFor(guide))}
+      ${reveal?`<div class="feedback"><p class="note">${explainText(c.a,glossaryFor(guide))}</p><small>${escapeHtml(c.source||'')}</small></div>${practice?'':rating}`:btn('reveal','Show answer','class="primary"')}
       ${practice?`<div class="actions">${btn('prevStudy','Previous')}${btn('nextStudy',study.index===cards.length-1?'Start again':'Next')}</div>`:''}`:
       `<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'No cards in this selection.'}</p>`}</section>`;
   return header+review+(guides.length?'<details class="lesson"><summary>Module activity</summary>':'')+`<section class="panel"><h2>Last seven days</h2>${Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-i);const ms=total(dailyEntries(day(d)).filter(e=>e.activity===a.id));return `<div class="row"><span>${d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})}</span><small>${duration(ms)}</small></div><div class="bar"><i style="width:${Math.min(100,ms/3600000*25)}%"></i></div>`}).join('')}</section>`+(guides.length?'</details>':library());
