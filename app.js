@@ -317,7 +317,19 @@ function readingToolbar(done,total){
     '<div class="readingTools">'+btn('firstUnread','First unread',done===total?'disabled':'')+
     '<small id="readingSync">'+escapeHtml(typeof syncMessage==='string'?syncMessage:'')+'</small>'+
     '<details class="entry-menu"><summary aria-label="Reading options">☰</summary><div class="entry-actions">'+
-    btn('resetReading','Reset progress',done?'':'disabled')+'</div></details></div></div>';
+    btn('verifyReading','Check Google copy')+btn('resetReading','Reset progress',done?'':'disabled')+'</div></details></div></div>';
+}
+async function verifyReading(){
+  const meter=$('#readingMeter');
+  const ids=Array.from(document.querySelectorAll('[data-read]'),box=>box.dataset.read);
+  tell('Checking the saved Google copy…');
+  const backup=await rpc('read');
+  if(!backup.data)throw Error('No saved diary was found on Google.');
+  const cloud=await openVault(backup.data);
+  if(meter!==$('#readingMeter'))return tell('Notes changed. Check the Google copy again.');
+  const count=ids.filter(id=>cloud.readBlocks?.[id]).length;
+  const match=ids.every(id=>!!cloud.readBlocks?.[id]===!!data.readBlocks?.[id]);
+  tell('Google copy · '+count+' / '+ids.length+' read · '+(match?'All marks match this device':'Marks differ. Wait for sync and check again.'));
 }
 function firstUnread(){
   const box=$('[data-read]:not(:checked)');
@@ -814,6 +826,7 @@ function logEntry(id){
 }
 async function action(name,id){
   if(name==='firstUnread')return firstUnread();
+  if(name==='verifyReading')return verifyReading();
   if(name==='resetReading')return resetReading();
   if(name==='defineTerm'||name==='glossary'){openTerms(name==='defineTerm'?id:null);return}
   if(name==='toggleClock'&&focusSession){
