@@ -295,21 +295,75 @@ function retrievalCheck(guide,section){
   if(!card)return '';
   return '<aside class="miniCheck"><strong>Try it first</strong><p class="cardText">'+escapeHtml(card.q)+'</p><details><summary>Check your answer</summary><p>'+explainText(card.a,glossaryFor(guide))+'</p></details></aside>';
 }
+// Stable across imports and reordering. Changed text needs reading again.
+function readingId(guide,section,block,occurrence){
+  const text=JSON.stringify([moduleId,guide.id,section.topic,block,occurrence]);
+  let a=2166136261,b=5381;
+  for(let i=0;i<text.length;i++){
+    a=Math.imul(a^text.charCodeAt(i),16777619);
+    b=Math.imul(b,33)^text.charCodeAt(i);
+  }
+  return (a>>>0).toString(36)+'-'+(b>>>0).toString(36);
+}
+function readingMeter(done,total){
+  const percent=total?(done===total?100:Math.min(99,Math.round(done*100/total))):0;
+  return '<strong>'+percent+'%</strong><progress aria-label="Reading progress" max="'+(total||1)+'" value="'+done+'"></progress><span>'+done+' / '+total+' read</span>';
+}
+function readingCount(done,total){
+  return (total&&done===total?'✓ ':'')+done+' / '+total;
+}
+function updateReading(){
+  let done=0,total=0;
+  for(const lesson of document.querySelectorAll('[data-lesson]')){
+    const boxes=lesson.querySelectorAll('[data-read]');
+    let count=0;
+    for(const box of boxes){
+      box.checked=!!data.readBlocks?.[box.dataset.read];
+      if(box.checked)count++;
+    }
+    lesson.querySelector('.readingCount').textContent=readingCount(count,boxes.length);
+    done+=count;total+=boxes.length;
+  }
+  const meter=$('#readingMeter');
+  if(meter)meter.innerHTML=readingMeter(done,total);
+}
+async function toggleReading(box){
+  const id=box.dataset.read;
+  try{
+    await change(d=>{
+      const marks=d.readBlocks??={};
+      if(marks[id])delete marks[id];else marks[id]=true;
+    },{reading:true});
+  }finally{updateReading()}
+}
 function studyNotes(guide){
   const enabled=glossaryFor(guide);
   const intro=enabled?'<div class="termIntro"><small>Tap an underlined term for an example.</small>'+btn('glossary',enabled===gpuGlossary?'GPU glossary':'Glossary')+'</div>':'';
 
-  return intro+guide.sections.filter(s=>!study.topic||s.topic===study.topic).map(s=>{
+  let done=0,total=0;
+  const lessons=guide.sections.filter(s=>!study.topic||s.topic===study.topic).map(s=>{
     const seen=new Set();
     const link=value=>explainText(value,enabled,seen);
-    return '<details class="lesson" '+(study.topic?'open':'')+'><summary>'+escapeHtml(s.title)+'</summary><small>'+escapeHtml(s.source)+'</small>'+
-    retrievalCheck(guide,s)+s.blocks.map(b=>Array.isArray(b)?'<div class="studyTable"><table>'+b.map((row,i)=>{
+    const occurrences=new Map();
+    let count=0;
+    const blocks=s.blocks.map((b,index)=>{
+      const key=JSON.stringify(b),occurrence=occurrences.get(key)||0;
+      occurrences.set(key,occurrence+1);
+      const id=readingId(guide,s,b,occurrence),read=data.readBlocks?.[id];
+      if(read)count++;
+      const content=Array.isArray(b)?'<div class="studyTable"><table>'+b.map((row,i)=>{
       const tag=i?'td':'th';
       return '<tr>'+row.map(v=>'<'+tag+'>'+escapeHtml(v)+'</'+tag+'>').join('')+'</tr>';
-    }).join('')+'</table></div>':noteParagraph(b,enabled,link)).join('')+
+      }).join('')+'</table></div>':noteParagraph(b,enabled,link);
+      return '<div class="readBlock"><input type="checkbox" data-read="'+id+'" aria-label="Mark '+escapeHtml(s.topic)+' block '+(index+1)+' as read" '+(read?'checked':'')+'><div>'+content+'</div></div>';
+    }).join('');
+    total+=s.blocks.length;done+=count;
+    return '<details class="lesson" data-lesson="'+escapeHtml(JSON.stringify([moduleId,guide.id,s.topic]))+'" '+(study.topic?'open':'')+'><summary><span class="readingCount">'+readingCount(count,s.blocks.length)+'</span>'+escapeHtml(s.title)+'</summary><small>'+escapeHtml(s.source)+'</small>'+
+    retrievalCheck(guide,s)+blocks+
     (data.cards.some(c=>c.module===moduleId&&c.pack===guide.id&&c.topic===s.topic)?
       btn('practiseTopic','Practise this topic','data-id="'+escapeHtml(s.topic)+'"'):'')+'</details>';
   }).join('');
+  return '<div id="readingMeter" role="status">'+readingMeter(done,total)+'</div><small class="readHint">Tap a box or its text to mark it read. Tap again to undo.'+(study.topic?' Progress covers this topic.':'')+'</small>'+intro+lessons;
 }
 function changeStudy(field,value){
   if(field==='id')selectPack(value);
@@ -416,7 +470,7 @@ function tell(message) {
   $('#status').textContent=message;clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>$('#status').textContent='',6500);
 }
-async function change(edit) {
+async function change(edit,{reading=false}={}) {
   await navigator.locks.request(storage,async()=>{
     const current=localStorage.getItem(storage);
     if(current!==snapshot) {
@@ -427,6 +481,8 @@ async function change(edit) {
     const raw=await seal(next);localStorage.setItem(storage,raw);
     data=next;snapshot=raw;
   });
+  // Keep open examples and scroll position. The regular sync batches reading taps.
+  if(reading)return;
   render();void synchronize();
 }
 async function unlock(password,proof='') {
@@ -673,7 +729,10 @@ function render(){
   const scroll=exited?focusSession.scroll:0;
   if(exited)leaveStudy();
   document.body.classList.toggle('studying',Boolean(focusSession));
+  const openLessons=new Set(Array.from(document.querySelectorAll('[data-lesson][open]'),el=>el.dataset.lesson));
   $('#workspace').innerHTML=focusSession?modulePage():diary();
+  document.querySelectorAll('[data-lesson]').forEach(el=>{if(openLessons.has(el.dataset.lesson))el.open=true});
+  if(focusSession&&$('#readingMeter'))$('.focusBar').append($('#readingMeter'));
   if(!focusSession){
     const group=$('.pagehead>div');
     group?.insertAdjacentHTML('afterbegin',runningStudy()?btn('resumeStudy','Resume study'):btn('pickStudy','Study cards'));
@@ -814,7 +873,17 @@ $('#unlock button').disabled=false;
 $('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dashboard'||adminMode)){view=e.target.dataset.view;calendarMode=view==='dashboard'?'month':'day';render();void synchronize()}};
 // Cached Pages HTML may still use the old control ID.
 $('#logout, #lock')?.addEventListener('click',()=>location.reload());
-$('#workspace').onclick=e=>{const b=e.target.closest('[data-action]');if(b){const menu=b.closest('.entry-menu');if(menu)menu.open=false;guard(()=>action(b.dataset.action,b.dataset.id))}};
+$('#workspace').onclick=e=>{
+  const b=e.target.closest('[data-action]');
+  if(b){
+    const menu=b.closest('.entry-menu');if(menu)menu.open=false;
+    return guard(()=>action(b.dataset.action,b.dataset.id));
+  }
+  const block=e.target.closest('.readBlock');
+  if(!block||e.target.closest('button,summary,a,select,textarea'))return;
+  if(!e.target.matches('[data-read]')&&!window.getSelection()?.isCollapsed)return;
+  guard(()=>toggleReading(block.querySelector('[data-read]')));
+};
 $('#workspace').onchange=e=>guard(async()=>{
   if(e.target.dataset.study){changeStudy(e.target.dataset.study,e.target.value);if(focusSession)window.scrollTo(0,0);return}
   const calendar=e.target.dataset.calendar;

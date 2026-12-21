@@ -8,6 +8,12 @@ function mergeDiary(base,local,remote,preferLocal=false){
     throw Error('Two devices edited the same record. Resolve the conflict using Resolve conflicting edits.');
   }
   const merged=structuredClone(remote);
+  if(base.readBlocks||local.readBlocks||remote.readBlocks){
+    merged.readBlocks={};
+    for(const id of new Set([...Object.keys(local.readBlocks||{}),...Object.keys(remote.readBlocks||{})])){
+      if(choose(base.readBlocks?.[id],local.readBlocks?.[id],remote.readBlocks?.[id]))merged.readBlocks[id]=true;
+    }
+  }
   for(const collection of ['activities','entries','cards']){
     const maps=[base,local,remote].map(d=>new Map(d[collection].map(x=>[x.id,x])));
     merged[collection]=[];

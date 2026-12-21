@@ -240,3 +240,16 @@ body button.termLink:hover,body button.termLink:focus-visible{background:var(--p
 .flynnTable th,.flynnTable td{padding:8px 4px;overflow-wrap:anywhere;text-align:center;border:1px solid var(--line)}
 .flynnTable th{background:var(--pale)}
 .flynnTable td button.termLink{width:100%;padding-block:6px}
+/* Reading checklist */
+#readingMeter{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--surface,white);border:1px solid var(--line);border-radius:10px;font-size:.94rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+#readingMeter progress{flex:1;min-width:0;width:0;height:12px;accent-color:var(--green)}
+.focusBar #readingMeter{position:static;flex:1 0 100%;order:4;padding:4px 6px 0;border:none}
+.readHint{display:block;margin:10px 0}
+.readingCount{float:right;margin-left:8px;font-size:.9rem;color:var(--green);font-variant-numeric:tabular-nums}
+.readBlock{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;margin:10px 0;border-radius:12px;padding:14px 12px;border:1px solid var(--line);background:var(--surface,white);cursor:pointer;scroll-margin-top:150px}
+.readBlock input[type=checkbox]{width:21px;height:21px;accent-color:var(--green);margin:3px 0 0;padding:0;cursor:pointer;scroll-margin-top:155px}
+.readBlock:has(input:checked){background:color-mix(in srgb,#34c77a 18%,var(--surface,white));border-color:#419768;box-shadow:inset 3px 0 #419768}
+.readBlock:focus-within{outline:2px solid var(--green);outline-offset:2px}
+.readBlock>div>p:first-child{margin-top:0}
+.readBlock>div>p:last-child{margin-bottom:0}
+.readBlock .explainedNote{padding:0;border:0}
