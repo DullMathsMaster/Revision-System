@@ -253,3 +253,16 @@ body button.termLink:hover,body button.termLink:focus-visible{background:var(--p
 .readBlock>div>p:first-child{margin-top:0}
 .readBlock>div>p:last-child{margin-bottom:0}
 .readBlock .explainedNote{padding:0;border:0}
+#readingMeter{flex-wrap:wrap;gap:4px 14px;padding:6px 10px}
+.readingStats,.readingTools{display:flex;align-items:center;gap:10px;min-width:0}
+.readingStats{flex:1 1 235px}
+.readingTools{flex:1 1 240px;justify-content:space-between}
+#readingSync{white-space:normal;font-size:.78rem;line-height:1.2;text-align:center;overflow-wrap:anywhere}
+.readingTools button{min-height:44px;padding:6px 10px}
+.readingTools button:disabled{opacity:.55;cursor:default}
+.readingTools summary{cursor:pointer}
+.readingTools .entry-actions{width:max-content}
+@media(max-width:520px){
+  .readingStats,.readingTools{flex-basis:100%}
+  .readingTools{gap:6px}
+}

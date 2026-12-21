@@ -312,6 +312,32 @@ function readingMeter(done,total){
 function readingCount(done,total){
   return (total&&done===total?'✓ ':'')+done+' / '+total;
 }
+function readingToolbar(done,total){
+  return '<div id="readingMeter"><div class="readingStats" role="status">'+readingMeter(done,total)+'</div>'+
+    '<div class="readingTools">'+btn('firstUnread','First unread',done===total?'disabled':'')+
+    '<small id="readingSync">'+escapeHtml(typeof syncMessage==='string'?syncMessage:'')+'</small>'+
+    '<details class="entry-menu"><summary aria-label="Reading options">☰</summary><div class="entry-actions">'+
+    btn('resetReading','Reset progress',done?'':'disabled')+'</div></details></div></div>';
+}
+function firstUnread(){
+  const box=$('[data-read]:not(:checked)');
+  if(!box)return;
+  box.closest('[data-lesson]').open=true;
+  const block=box.closest('.readBlock');
+  const bar=$('.focusBar')||$('#readingMeter');
+  block.style.scrollMarginTop=(bar.getBoundingClientRect().height+12)+'px';
+  box.focus({preventScroll:true});
+  block.scrollIntoView({block:'start'});
+}
+async function resetReading(){
+  const ids=Array.from(document.querySelectorAll('[data-read]:checked'),box=>box.dataset.read);
+  if(!ids.length)return;
+  const scope=study.topic?'the topic “'+study.topic+'”':'all topics in “'+activity(moduleId).guides.find(g=>g.id===study.id).title+'”';
+  if(!confirm('Reset reading progress for '+scope+'? This clears '+ids.length+' checkmark'+(ids.length===1?'':'s')+' on synced devices. Flashcard reviews and study time stay unchanged.'))return;
+  await change(d=>{for(const id of ids)delete d.readBlocks[id]},{reading:true});
+  updateReading();
+  void synchronize();
+}
 function updateReading(){
   let done=0,total=0;
   for(const lesson of document.querySelectorAll('[data-lesson]')){
@@ -325,7 +351,11 @@ function updateReading(){
     done+=count;total+=boxes.length;
   }
   const meter=$('#readingMeter');
-  if(meter)meter.innerHTML=readingMeter(done,total);
+  if(meter){
+    meter.querySelector('.readingStats').innerHTML=readingMeter(done,total);
+    meter.querySelector('[data-action="firstUnread"]').disabled=done===total;
+    meter.querySelector('[data-action="resetReading"]').disabled=!done;
+  }
 }
 async function toggleReading(box){
   const id=box.dataset.read;
@@ -363,7 +393,7 @@ function studyNotes(guide){
     (data.cards.some(c=>c.module===moduleId&&c.pack===guide.id&&c.topic===s.topic)?
       btn('practiseTopic','Practise this topic','data-id="'+escapeHtml(s.topic)+'"'):'')+'</details>';
   }).join('');
-  return '<div id="readingMeter" role="status">'+readingMeter(done,total)+'</div><small class="readHint">Tap a box or its text to mark it read. Tap again to undo.'+(study.topic?' Progress covers this topic.':'')+'</small>'+intro+lessons;
+  return readingToolbar(done,total)+'<small class="readHint">Tap a box or its text to mark it read. Tap again to undo.'+(study.topic?' Progress covers this topic.':'')+'</small>'+intro+lessons;
 }
 function changeStudy(field,value){
   if(field==='id')selectPack(value);
@@ -481,8 +511,7 @@ async function change(edit,{reading=false}={}) {
     const raw=await seal(next);localStorage.setItem(storage,raw);
     data=next;snapshot=raw;
   });
-  // Keep open examples and scroll position. The regular sync batches reading taps.
-  if(reading)return;
+  if(reading){queueReadingSync();return}
   render();void synchronize();
 }
 async function unlock(password,proof='') {
@@ -695,9 +724,13 @@ function modulePage(){
 }
 const settingsMenu=$('#displaySettings');
 document.addEventListener('click',event=>{
+  const menu=$('#readingMeter details[open]');
+  if(menu&&!menu.contains(event.target))menu.open=false;
   if(settingsMenu?.open && !settingsMenu.contains(event.target))settingsMenu.open=false;
 },true);
 document.addEventListener('keydown',event=>{
+  const menu=$('#readingMeter details[open]');
+  if(event.key==='Escape'&&menu){menu.open=false;menu.querySelector('summary').focus()}
   if(event.key==='Escape' && settingsMenu?.open){
     settingsMenu.open=false;
     settingsMenu.querySelector('summary').focus();
@@ -780,6 +813,8 @@ function logEntry(id){
     });
 }
 async function action(name,id){
+  if(name==='firstUnread')return firstUnread();
+  if(name==='resetReading')return resetReading();
   if(name==='defineTerm'||name==='glossary'){openTerms(name==='defineTerm'?id:null);return}
   if(name==='toggleClock'&&focusSession){
     const show=focusSession.showTime=!focusSession.showTime;

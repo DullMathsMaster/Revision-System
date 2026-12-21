@@ -29,3 +29,43 @@ assert.equal(merged.readBlocks[id],undefined);
 assert.equal(merged.readBlocks.other,true);
 assert.equal(Object.keys(merged.readBlocks).length,2);
 `,{assert,structuredClone,TextEncoder,window:{addEventListener(){}}});
+
+// Exercise the production encrypted sync path with a disposable remote and empty device caches.
+const cache=new Map();
+const status={dataset:{},lastElementChild:{}};
+await runInNewContext(app+read('sync.js')+`
+(async()=>{
+  const remote={rev:0,googleEnabled:true,googleRevision:0};
+  rpc=async(action,fields)=>{
+    if(action==='save'){
+      assert.equal(fields.rev,remote.rev);
+      remote.data=fields.data;remote.rev++;
+    }
+    if(action==='project')remote.googleRevision=fields.rev;
+    return {...remote};
+  };
+  vault=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  function emptyDevice(){localStorage.clear();snapshot=null;data=fresh()}
+  emptyDevice();
+  await change(d=>{d.readBlocks={one:true,two:true}},{reading:true});
+  assert.equal(syncMessage,'Syncing…');
+  await synchronize();
+  assert.equal(syncMessage,'Synced');
+  emptyDevice();
+  await synchronize();
+  assert.equal(data.readBlocks.one,true);
+  await change(d=>{delete d.readBlocks.one},{reading:true});
+  await synchronize();
+  emptyDevice();
+  await synchronize();
+  assert.equal(data.readBlocks.one,undefined);
+  assert.equal(data.readBlocks.two,true);
+  assert.equal(remote.rev,2);
+  assert.equal(remote.googleRevision,remote.rev);
+})();
+`,{
+  assert,crypto,TextEncoder,TextDecoder,btoa,atob,structuredClone,clearTimeout,setTimeout,
+  window:{addEventListener(){}},document:{addEventListener(){},querySelector:s=>s==='#sync'?status:null},
+  navigator:{locks:{request:async(key,fn)=>fn()}},render(){},setInterval(){},
+  localStorage:{getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v),clear:()=>cache.clear()}
+});

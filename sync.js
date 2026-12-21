@@ -51,9 +51,18 @@ function mergeDiary(base,local,remote,preferLocal=false){
   }
   return merged;
 }
-let inFlight, needsSync=false, syncMessage='Connecting…';
+let inFlight, readingSync, needsSync=false, syncMessage='Connecting…';
+function queueReadingSync(){
+  // Commit locally on each tap and combine rapid taps into a single upload.
+  clearTimeout(readingSync);
+  readingSync=setTimeout(()=>synchronize(),5000);
+  if(syncMessage!=='Sync conflict')syncStatus('Syncing…');
+}
 function syncStatus(text){
+  if(readingSync&&text==='Synced')text='Syncing…';
   syncMessage=text;
+  const reading=document.querySelector('#readingSync');
+  if(reading)reading.textContent=text;
   const status=document.querySelector('#sync');
   const state=text==='Synced'?'done':text==='Syncing…'?'busy':'warning';
   const icons={
@@ -137,6 +146,7 @@ async function syncOnce(preferLocal){
 }
 function synchronize(preferLocal=false){
   if(!data)return;
+  clearTimeout(readingSync);readingSync=null;
   if(inFlight){needsSync=true;return inFlight}
   syncStatus('Syncing…');
   inFlight=navigator.locks.request(storage+'.sync',()=>syncOnce(preferLocal)).catch(err=>{
@@ -147,5 +157,5 @@ function synchronize(preferLocal=false){
   return inFlight;
 }
 window.addEventListener('online',()=>synchronize());
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)synchronize()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden||readingSync)synchronize()});
 setInterval(()=>{if(!document.hidden&&!inFlight)synchronize()},30000);
