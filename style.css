@@ -268,7 +268,7 @@ body button.termLink:hover,body button.termLink:focus-visible{background:var(--p
 }
 #syncPanel{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0 0 14px}
 #syncPanel small{flex:1 1 190px;font-variant-numeric:tabular-nums}
-#syncPanel button,.syncHistory button{font-size:.88rem;padding:7px 10px;min-height:40px}
+#syncPanel button{font-size:.88rem;padding:7px 10px;min-height:40px}
 #syncPanel button:disabled{opacity:.6}
 #syncPanel p:not(:empty){flex-basis:100%;font-size:.92rem;color:var(--danger,#9e4425)}
 #syncPanel [data-action=resolve]{background:var(--green);color:var(--surface,white)}
@@ -280,7 +280,4 @@ body button.termLink:hover,body button.termLink:focus-visible{background:var(--p
 .syncChoice label:has(:checked){background:var(--pale);border-color:var(--green)}
 .syncChoice label input{display:inline;width:auto;margin:0 6px 0 0;accent-color:var(--green)}
 .syncChoice span{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem;font-weight:400;margin-top:8px;max-height:12rem;overflow:auto}
-#modal:has(.syncChoice),.syncHistory{width:min(94vw,630px);max-height:90dvh;overflow:auto}
-.syncHistory div{border-top:1px solid var(--line);padding:12px 0}
-.syncHistory strong{display:block}
-.syncHistory button{margin:6px 6px 0 0}
+#modal:has(.syncChoice){width:min(94vw,630px);max-height:90dvh;overflow:auto}

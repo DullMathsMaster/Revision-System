@@ -18,21 +18,18 @@ async function server(action,args){
   return {...cloud};
 }
 function device(){
-  const cache=new Map(),backups=[];
+  const cache=new Map();
   const status={dataset:{},lastElementChild:{}};
-  const context={structuredClone,crypto,key,TextEncoder,TextDecoder,btoa,atob,server,backups,
+  const context={structuredClone,crypto,key,TextEncoder,TextDecoder,btoa,atob,server,
     setTimeout,clearTimeout,setInterval(){},render(){},window:{addEventListener(){}},
     document:{addEventListener(){},querySelector:s=>s==='#sync'?status:null},
     navigator:{locks:{request:async(name,fn)=>fn()}},
     localStorage:{getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v)}};
   return runInNewContext(app+sync+`
     vault=key;data=fresh();snapshot=null;rpc=server;tell=()=>{};
-    recoveryStore=async row=>{backups.push(row)};
     ({
       get data(){return data}, get issues(){return pendingConflicts}, get status(){return syncMessage},
-      edit:fn=>change(fn,{reading:true}),sync:synchronize,merge:mergeDiary,backups,openVault,
-      restore:applyRecovered,validate:validateRecovery,
-      failBackup(){recoveryStore=async()=>{throw Error('Full')}}
+      edit:fn=>change(fn,{reading:true}),sync:synchronize,merge:mergeDiary,openVault,
     })
   `,context);
 }
@@ -72,19 +69,13 @@ await laptop.edit(d=>d.notes.today='Newer laptop note');
 await laptop.sync();
 assert.equal(await phone.sync({expected,choices:['local','cloud']}),false);
 assert.equal(phone.issues[0].right,'Newer laptop note');
-assert.equal(phone.backups.length,0);
 const choices=phone.issues.map(c=>c.path[0]==='notes'?'local':'cloud');
 await phone.sync({expected:phone.issues,choices});
-assert.equal(phone.backups.length,1);
-const backup=phone.backups[0];
-assert.equal((await phone.openVault(backup.local)).notes.today,'Phone note');
-assert.equal((await phone.openVault(backup.cloud)).notes.today,'Newer laptop note');
 await laptop.sync();
 assert.equal(laptop.data.notes.today,'Phone note');
 assert.equal(laptop.data.cards[0].due,900);
 assert.equal(laptop.data.cards[0].reviews,15);
-const copy=(await phone.openVault(backup.details)).differences[0];
-await phone.edit(d=>phone.restore(d,copy.path,copy.right));
+await phone.edit(d=>d.notes.today='Newer laptop note');
 racing=true;await phone.sync();await laptop.sync();
 assert.equal(laptop.data.notes.today,'Newer laptop note');
 function start(d,id,start){
@@ -98,7 +89,6 @@ assert.equal(phone.data.entries.find(e=>e.id==='first').end,200);
 assert.equal(phone.data.entries.filter(e=>e.end===null).length,1);
 assert.equal(phone.data.timer.id,'second');
 assert.ok(phone.data.timer.study);
-assert.ok(laptop.backups.at(-1).handover);
 await phone.edit(d=>{d.entries.find(e=>e.id==='second').end=300;d.timer=null});
 await phone.sync();await laptop.sync();
 assert.equal(laptop.data.timer,null);
@@ -110,12 +100,11 @@ assert.equal(fresh.data.notes.today,'Newer laptop note');
 assert.equal(cloud.googleRevision,cloud.rev);
 await fresh.edit(d=>d.notes.today='Local');
 await laptop.edit(d=>d.notes.today='Remote');await laptop.sync();
-await fresh.sync();fresh.failBackup();
-const unchanged=cloud.data;
-assert.equal(await fresh.sync({expected:fresh.issues,choices:['local']}),false);
-assert.equal(cloud.data,unchanged);
-assert.equal(fresh.data.notes.today,'Local');
-console.log('Device sync, simultaneous writes, review counts, stale choices, backups, recovery and timer handover passed.');
+await fresh.sync();
+assert.equal(await fresh.sync({expected:fresh.issues,choices:['local']}),true);
+await laptop.sync();
+assert.equal(laptop.data.notes.today,'Local');
+console.log('Device sync, simultaneous writes, review counts, stale choices, and timer handover passed.');
 
 const empty={activities:[],entries:[],cards:[],notes:{},timer:null};
 const entry=(id,start,end)=>({id,session:id,start,end,note:'',activity:'study'});

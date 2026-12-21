@@ -81,4 +81,4 @@ Check the last sync time and the Google version beside **Sync now**. After pendi
 
 The diary combines compatible edits, including independent reading marks and changes to different fields. New card reviews are counted per browser. If two review schedules differ, choose the next review while keeping both counts. **Review conflicts** shows the saved Google and device values. The app checks the choices against both copies again before applying them. Timer or timeline conflicts can hold back a sync until reviewed.
 
-**Backups** lists the last ten encrypted recovery records in this browser, including copies taken before resolving conflicts or handing over competing timers. Use **Restore individual edits** for previously disputed fields. A restore is a new edit and syncs to Google. Downloaded encrypted snapshots are for safekeeping. Clearing site data removes this browser’s recovery history. Allow sync to finish before closing the page or switching devices.
+Allow sync to finish before closing the page or switching devices.

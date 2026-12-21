@@ -229,7 +229,6 @@ async function syncOnce(resolution){
   const hereRaw=here?await seal(here):raw;
   const commonRaw=common?await seal(common):raw;
   if(!unresolved&&(plan.conflicts.length||plan.handover)){
-    await saveRecovery(latest,remote.data,plan);
     if(localStorage.getItem(storage)!==latest)throw Error('Local changes arrived. Review again.');
   }
   const rev=changed?(await rpc('save',{rev:remote.rev,data:raw})).rev:remote.rev;
@@ -273,44 +272,12 @@ function synchronize(resolution){
   }).catch(err=>{
     if(err.conflicts)pendingConflicts=err.conflicts;
     syncProblem=err.conflicts?'Changes are saved here. Review each difference to finish syncing.':
-      err.backup?'Backup unavailable. No conflict choices were applied. Check device storage.':
       /versions changed|Local changes/.test(err.message)?err.message:
       'Changes saved on this device. Google sync will retry.';
     syncStatus(pendingConflicts.length?'Sync conflict':'Saved on device · retry');
     return false;
   }).finally(()=>{inFlight=null;if(needsSync){needsSync=false;void synchronize()}});
   return inFlight;
-}
-// The two originals stay encrypted on the device that applied the choices.
-async function recoveryStore(record){
-  return new Promise((resolve,reject)=>{
-    const request=indexedDB.open(storage+'.recovery',1);
-    request.onupgradeneeded=()=>request.result.createObjectStore('copies',{keyPath:'id',autoIncrement:true});
-    request.onerror=()=>reject(request.error);
-    request.onblocked=()=>reject(Error('Backup storage blocked'));
-    request.onsuccess=()=>{
-      const db=request.result;
-      const tx=db.transaction('copies',record?'readwrite':'readonly'),store=tx.objectStore('copies');
-      let rows=[];
-      if(record)store.add(record);
-      const cursor=store.openCursor(null,'prev');
-      cursor.onsuccess=()=>{
-        const c=cursor.result;
-        if(!c)return;
-        if(rows.length<10)rows.push(c.value);
-        else if(record)c.delete();
-        c.continue();
-      };
-      tx.oncomplete=()=>{db.close();resolve(rows)};
-      tx.onabort=()=>{db.close();reject(tx.error)};
-    };
-  });
-}
-async function saveRecovery(local,cloud,plan){
-  try{
-    const details=await seal({...fresh(),differences:plan.conflicts,choices:plan.choices});
-    await recoveryStore({when:Date.now(),local,cloud,details,handover:!!plan.handover});
-  }catch(e){throw Object.assign(Error('Could not store recovery copies.'),{backup:true})}
 }
 function describeSyncValue(value,key){
   if(value===undefined)return 'Removed';
@@ -322,106 +289,23 @@ function describeSyncValue(value,key){
     .map(([k,v])=>k+' · '+describeSyncValue(v,k)).join('\n');
   return String(value)||'(empty)';
 }
-function syncFields(items,recover=false){
+function syncFields(items){
   return items.map(({path,label,left,right},i)=>{
     const option=(value,side,text)=>'<label><input type="radio" name="pick'+i+'" value="'+side+'" required> '+text+
       '<span>'+escapeHtml(describeSyncValue(value,path[2]))+'</span></label>';
     return '<fieldset class="syncChoice"><legend>'+escapeHtml(label)+'</legend>'+
-      (recover?'<label><input type="radio" name="pick'+i+'" value="keep" checked> Keep current</label>':'')+
-      option(left,'local',recover?'Original device copy':'This device')+option(right,'cloud',recover?'Original Google copy':'Google copy')+'</fieldset>';
+      option(left,'local','This device')+option(right,'cloud','Google copy')+'</fieldset>';
   }).join('');
 }
 function reviewConflicts(){
   const expected=pendingConflicts;
   if(!expected.length)return;
-  dialog('Review differences','<p>Choose each version to keep. Other changes merge automatically. Both originals will be backed up on this device.</p>'+syncFields(expected),async fields=>{
+  dialog('Review differences','<p>Choose each version to keep. Other changes merge automatically. The versions you leave unselected will be replaced.</p>'+syncFields(expected),async fields=>{
     const choices=expected.map((_,i)=>fields['pick'+i]);
     const ok=await synchronize({expected,choices});
     if(!ok)tell(syncProblem||'Review the latest versions and try again.');
   });
-  $('#dialogForm .primary').textContent='Back up and merge';
-}
-function applyRecovered(d,path,value){
-  const [name,id,key]=path;
-  if(name==='timer'){d.timer=value;return}
-  if(name==='timeline'){
-    d.entries=d.entries.filter(e=>!id.includes(e.id)).concat(value);return;
-  }
-  if(!Array.isArray(d[name])){
-    d[name]??={};
-    if(value===undefined)delete d[name][id];else d[name][id]=value;
-    return;
-  }
-  const index=d[name].findIndex(v=>v.id===id);
-  if(!key){
-    if(index>=0)d[name].splice(index,1);
-    if(value!==undefined)d[name].push(value);
-    return;
-  }
-  const row=d[name][index];
-  if(!row)throw Error('That record has since been removed.');
-  if(key==='schedule'||key==='interval')Object.assign(row,value);
-  else if(value===undefined)delete row[key];
-  else row[key]=value;
-}
-function validateRecovery(d){
-  const rows=d.entries.slice().sort((a,b)=>a.start-b.start);
-  if(rows.some((e,i)=>e.end!==null&&e.end<e.start||i&&e.start<(rows[i-1].end??Infinity)||
-    e.end===null&&d.timer?.id!==e.session))throw Error('These times overlap or change the running session. No changes saved.');
-}
-async function showRecovery(){
-  const rows=await recoveryStore();
-  if(!rows.length)return tell('No conflict backups on this device yet.');
-  const popup=document.createElement('dialog');
-  popup.className='syncHistory';
-  popup.innerHTML='<h2>Encrypted backups</h2><p>The last ten merges on this browser. Downloaded copies are encrypted diary files.</p>';
-  for(const row of rows){
-    const group=document.createElement('div');
-    group.innerHTML='<strong>'+new Date(row.when).toLocaleString()+(row.handover?' · Timer handover':'')+'</strong>';
-    for(const key of ['local','cloud']){
-      if(!row[key])continue;
-      const button=document.createElement('button');
-      button.textContent=key==='local'?'Download device copy':'Download Google copy';
-      button.onclick=()=>{
-        const link=document.createElement('a');
-        link.href=URL.createObjectURL(new Blob([row[key]],{type:'application/json'}));
-        link.download='diary-'+row.when+'-'+key+'.json';link.click();
-        setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-      };
-      group.append(button);
-    }
-    const {differences}=await openVault(row.details);
-    if(differences.length){
-      const recover=document.createElement('button');
-      recover.textContent='Restore individual edits';
-      recover.onclick=()=>{
-        popup.close();
-        const before=snapshot;
-        dialog('Restore edits','<p>Only your selected fields will be replaced. This will also sync to Google.</p>'+syncFields(differences,true),async f=>{
-          if(snapshot!==before)throw Error('The diary changed. Open backups again.');
-          const changes=differences.filter((_,i)=>f['pick'+i]!=='keep');
-          if(!changes.length)return;
-          const edit=d=>{
-            differences.forEach((item,i)=>{
-              const side=f['pick'+i];
-              if(side!=='keep')applyRecovered(d,item.path,side==='local'?item.left:item.right);
-            });
-            validateRecovery(d);
-          };
-          edit(structuredClone(data));
-          if(!confirm('Restore '+changes.length+' edits and sync them to Google?'))return;
-          await saveRecovery(before,null,{conflicts:[]});
-          if(snapshot!==before)throw Error('The diary changed. Open backups again.');
-          await change(edit);
-        });
-        $('#dialogForm .primary').textContent='Restore selected';
-      };
-      group.append(recover);
-    }
-    popup.append(group);
-  }
-  const close=document.createElement('button');close.textContent='Close';close.onclick=()=>popup.close();
-  popup.append(close);popup.onclose=()=>popup.remove();document.body.append(popup);popup.showModal();
+  $('#dialogForm .primary').textContent='Apply choices';
 }
 window.addEventListener('online',()=>synchronize());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden||readingSync)synchronize()});

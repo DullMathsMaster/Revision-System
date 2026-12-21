@@ -502,7 +502,7 @@ async function seal(value) {
 }
 async function openVault(raw) {
   const v=JSON.parse(raw);
-  if(v.format!=='daybook-1') throw Error('Choose an encrypted diary backup.');
+  if(v.format!=='daybook-1') throw Error('Unrecognised diary format.');
   const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(v.iv)},vault,un64(v.data));
   const value=JSON.parse(new TextDecoder().decode(bytes));
   if(value.version!==1 || !Array.isArray(value.entries) || !Array.isArray(value.activities) || !Array.isArray(value.cards) || !value.notes) throw Error('Unsupported diary file.');
@@ -859,7 +859,6 @@ async function action(name,id){
   if(calendarAction(name,id))return;
   if(name==='retry')return synchronize();
   if(name==='resolve')return reviewConflicts();
-  if(name==='history')return showRecovery();
   if(name==='start'||name==='track'){selected=id||selected;await start(selected);return}
   if(name==='switch'){
     const current=data.entries.find(e=>e.end===null);
