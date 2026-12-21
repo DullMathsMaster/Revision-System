@@ -857,7 +857,6 @@ async function action(name,id){
     return;
   }
   if(calendarAction(name,id))return;
-  if(name==='retry')return synchronize();
   if(name==='resolve')return reviewConflicts();
   if(name==='start'||name==='track'){selected=id||selected;await start(selected);return}
   if(name==='switch'){
@@ -931,6 +930,7 @@ $('#unlock button').disabled=false;
 $('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dashboard'||adminMode)){view=e.target.dataset.view;calendarMode=view==='dashboard'?'month':'day';render();void synchronize()}};
 // Cached Pages HTML may still use the old control ID.
 $('#logout, #lock')?.addEventListener('click',()=>location.reload());
+$('#syncNow').onclick=()=>synchronize();
 $('#syncPanel').onclick=e=>{
   const button=e.target.closest('[data-action]');
   if(button)guard(()=>action(button.dataset.action));

@@ -77,7 +77,7 @@ The diary links literal terms and aliases in notes and cards. Keep names unique 
 
 ### Switching devices
 
-Check the last sync time and the Google version beside **Sync now**. After pending changes finish, both devices should show the same version. In Notes, **Reading options → Check Google copy** also compares each visible reading mark with the encrypted diary fetched from Google. Use **Resume study** to continue a running study session. If separate sessions were started offline, the later start ends the older running interval and the newer timer continues.
+Use **Sync now** on the left of the navigation bar. The last sync time and Google version appear below it. After pending changes finish, both devices should show the same version. In Notes, **Reading options → Check Google copy** also compares each visible reading mark with the encrypted diary fetched from Google. Use **Resume study** to continue a running study session. If separate sessions were started offline, the later start ends the older running interval and the newer timer continues.
 
 The diary combines compatible edits, including independent reading marks and changes to different fields. New card reviews are counted per browser. If two review schedules differ, choose the next review while keeping both counts. **Review conflicts** shows the saved Google and device values. The app checks the choices against both copies again before applying them. Timer or timeline conflicts can hold back a sync until reviewed.
 

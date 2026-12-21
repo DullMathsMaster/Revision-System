@@ -178,7 +178,9 @@ function paintSync(){
   box.querySelector('small').textContent=syncStamp()+(lastRevision!=null?' · v'+lastRevision:'');
   box.querySelector('[data-action="resolve"]').hidden=!pendingConflicts.length;
   box.querySelector('[data-action="resolve"]').textContent='Review conflicts ('+pendingConflicts.length+')';
-  box.querySelector('[data-action="retry"]').disabled=syncMessage==='Syncing…';
+  const retry=document.querySelector('#syncNow');
+  retry.hidden=!data;
+  retry.disabled=syncMessage==='Syncing…';
   box.querySelector('p').textContent=syncProblem;
 }
 function completeSync(state,rev){

@@ -78,7 +78,10 @@
 [data-theme="colourful"] .panel:nth-of-type(even){border-color:#88beb2}
 @media(max-width:450px){#nav{position:relative}.display-settings{position:static}.settings-menu{left:0;right:auto;min-width:8rem}.legend>div{grid-template-columns:10px minmax(0,1fr) auto auto}.legend span{overflow-wrap:anywhere}}
 
-.diary-status{display:flex;align-items:center;gap:9px;min-width:0}
+.diary-status{display:flex;align-items:center;gap:9px;min-width:0;max-width:100%}
+#sync{min-width:0;overflow-wrap:anywhere}
+#syncNow{flex:none;min-height:42px;padding:7px 12px}
+#syncNow:disabled{opacity:.6;cursor:wait}
 .diary-icon{width:1.5rem;height:1.5rem;color:var(--green);flex:none}
 .icon-button{min-width:44px;min-height:44px;display:grid;place-items:center;padding:6px}
 .icon-button svg{width:1.25rem;height:1.25rem}
@@ -269,7 +272,6 @@ body button.termLink:hover,body button.termLink:focus-visible{background:var(--p
 #syncPanel{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:0 0 14px}
 #syncPanel small{flex:1 1 190px;font-variant-numeric:tabular-nums}
 #syncPanel button{font-size:.88rem;padding:7px 10px;min-height:40px}
-#syncPanel button:disabled{opacity:.6}
 #syncPanel p:not(:empty){flex-basis:100%;font-size:.92rem;color:var(--danger,#9e4425)}
 #syncPanel [data-action=resolve]{background:var(--green);color:var(--surface,white)}
 .studying #syncPanel{margin:6px 0}
