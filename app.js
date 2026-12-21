@@ -634,6 +634,12 @@ async function beginStudy(id,resume=false){
   switchingSession=true;
   try{
     let session;
+    // Reuse a session started on the other device while this tab was idle.
+    if(navigator.onLine){
+      await synchronize();
+      if(pendingConflicts.length)throw Error('Review sync conflicts before starting a session.');
+      if(runningStudy()&&data.timer.activity===id)resume=true;
+    }
     if(resume){
       if(!runningStudy())return;
       id=data.timer.activity;session=data.timer.id;
@@ -851,8 +857,9 @@ async function action(name,id){
     return;
   }
   if(calendarAction(name,id))return;
-  if(name==='retry'){await synchronize();render();return}
-  if(name==='resolve'){if(confirm('Use this device for conflicting records and retain other changes from both devices?'))await synchronize(true);render();return}
+  if(name==='retry')return synchronize();
+  if(name==='resolve')return reviewConflicts();
+  if(name==='history')return showRecovery();
   if(name==='start'||name==='track'){selected=id||selected;await start(selected);return}
   if(name==='switch'){
     const current=data.entries.find(e=>e.end===null);
@@ -910,7 +917,11 @@ async function action(name,id){
   }
   if(name==='chooseStudy'||name==='reveal'){study.pick=id;reveal=true;render();if(focusSession)$('.feedback')?.scrollIntoView({block:'nearest'});return}
   if(name==='again'||name==='got'){
-    reveal=false;await change(d=>{const c=d.cards.find(x=>x.id===id);c.reviews++;c.level=name==='again'?0:Math.min(5,c.level+1);c.due=Date.now()+[600000,86400000,259200000,604800000,1209600000,2592000000][c.level]});if(focusSession)window.scrollTo(0,0);return;
+    reveal=false;await change(d=>{const c=d.cards.find(x=>x.id===id);const key=storage+'.reviewDevice';
+      const device=localStorage.getItem(key)||uid();
+      localStorage.setItem(key,device);
+      c.reviewCounts??={};c.reviewCounts[device]=(c.reviewCounts[device]||0)+1;
+      c.reviews=(c.reviews||0)+1;c.level=name==='again'?0:Math.min(5,c.level+1);c.due=Date.now()+[600000,86400000,259200000,604800000,1209600000,2592000000][c.level]});if(focusSession)window.scrollTo(0,0);return;
   }
 
 }
@@ -921,6 +932,10 @@ $('#unlock button').disabled=false;
 $('#nav').onclick=e=>{if(e.target.dataset.view && (e.target.dataset.view!=='dashboard'||adminMode)){view=e.target.dataset.view;calendarMode=view==='dashboard'?'month':'day';render();void synchronize()}};
 // Cached Pages HTML may still use the old control ID.
 $('#logout, #lock')?.addEventListener('click',()=>location.reload());
+$('#syncPanel').onclick=e=>{
+  const button=e.target.closest('[data-action]');
+  if(button)guard(()=>action(button.dataset.action));
+};
 $('#workspace').onclick=e=>{
   const b=e.target.closest('[data-action]');
   if(b){
@@ -974,7 +989,16 @@ $('#dialogForm').onchange=e=>{
   if(!wrapper.hidden)input.focus();
 };
 $('#cancel').onclick=()=>$('#modal').close();
-$('#dialogForm').onsubmit=e=>{e.preventDefault();guard(async()=>{await submitDialog(Object.fromEntries(new FormData(e.target)));$('#modal').close()})};
+$('#dialogForm').onsubmit=e=>{
+  e.preventDefault();
+  const button=$('#dialogForm .primary');
+  if(button.disabled)return;
+  button.disabled=true;
+  guard(async()=>{
+    try{await submitDialog(Object.fromEntries(new FormData(e.target)));$('#modal').close()}
+    finally{button.disabled=false}
+  });
+};
 window.addEventListener('storage',e=>{if(e.key===storage&&data)guard(async()=>{await navigator.locks.request(storage,async()=>{const raw=localStorage.getItem(storage);if(!raw){location.reload();return}data=await openVault(raw);snapshot=raw;selected=data.timer?.activity||selected;render()})})});
 let lastDay=day();
 setInterval(()=>{

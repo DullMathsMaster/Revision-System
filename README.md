@@ -74,3 +74,11 @@ Include a top-level `glossary` array in a private pack. Each entry has a `term`,
 ```
 
 The diary links literal terms and aliases in notes and cards. Keep names unique within the pack. Existing GPU guides without a glossary use the built-in computing definitions. Older sections without a check reuse a topic card. The four-way classification follows [LLNL’s introduction to parallel computing](https://hpc.llnl.gov/documentation/tutorials/introduction-parallel-computing-tutorial).
+
+### Switching devices
+
+Check the last sync time and the Google version beside **Sync now**. After pending changes finish, both devices should show the same version. In Notes, **Reading options → Check Google copy** also compares each visible reading mark with the encrypted diary fetched from Google. Use **Resume study** to continue a running study session. If separate sessions were started offline, the later start ends the older running interval and the newer timer continues.
+
+The diary combines compatible edits, including independent reading marks and changes to different fields. New card reviews are counted per browser. If two review schedules differ, choose the next review while keeping both counts. **Review conflicts** shows the saved Google and device values. The app checks the choices against both copies again before applying them. Timer or timeline conflicts can hold back a sync until reviewed.
+
+**Backups** lists the last ten encrypted recovery records in this browser, including copies taken before resolving conflicts or handing over competing timers. Use **Restore individual edits** for previously disputed fields. A restore is a new edit and syncs to Google. Downloaded encrypted snapshots are for safekeeping. Clearing site data removes this browser’s recovery history. Allow sync to finish before closing the page or switching devices.

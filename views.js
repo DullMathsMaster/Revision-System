@@ -94,7 +94,7 @@ function diary(){
   ${admin && calendarVisible('showActivities')?analytics():''}
   ${!month && calendarVisible('showActivities')?`<section class="panel"><div class="row"><h2>Day timeline</h2>${btn('note',data.notes[selectedDay]?'Edit note':'Add note')}</div>${entriesHtml(dailyEntries())}${data.notes[selectedDay]?`<p class="note">${escapeHtml(data.notes[selectedDay])}</p>`:''}</section>`:''}
   <section class="panel"><div class="row"><h2>Revision cards</h2><div class="actions">${showLibrary?btn('addModule','Add module'):''}${btn('library',showLibrary?'Close':'Browse modules')}</div></div>${showLibrary?`<div class="modulelist">${data.activities.filter(a=>a.kind==='module').map(a=>btn('module',escapeHtml(a.name),`data-id="${a.id}" aria-pressed="${activeModule===a.id}"`)).join(' ')}</div>${activeModule && activity(activeModule)?modulePage():''}`:''}</section>
-${syncMessage==='Sync conflict'?btn('resolve','Resolve conflicting edits'):''}`;
+`;
 }
 function calendarAction(name,id){
   if(name==='prev'||name==='next'){
