@@ -34,7 +34,7 @@ function parsePack(raw, moduleName) {
     if(seen.has(ref)||questions.has(q))throw Error('Repeated card ID or question.');
     if(sections.length&&!topics.has(topic))throw Error('Unknown topic: '+topic);
     seen.add(ref);questions.add(q);
-    return {pack,ref,q,a:text(c.answer),topic,kind:text(c.kind,40),source:text(c.source,300)};
+    return {pack,ref,q,...(c.testOnly===true&&c.kind==="MCQ"?{testOnly:true}:{}),a:text(c.answer),topic,kind:text(c.kind,40),source:text(c.source,300)};
   });
   if(!cards.length&&!sections.length)throw Error('Empty study pack.');
   return {guide:{id:pack,title,sections,...(glossary.length?{glossary}:{})},cards};
@@ -89,7 +89,7 @@ function importPack(){
       const raw=JSON.parse(await f.text());
       if(file.files[0]!==f)return;
       const {added,updated}=addPack(structuredClone(data),module,raw);
-      preview.textContent=raw.title+' · '+added+' new cards · '+updated+' updated · '+(raw.sections||[]).length+' note sections. Matching notes and card text will be replaced. Review progress stays intact.';
+      preview.textContent=raw.title+' · '+added+' new cards · '+updated+' updated · '+(raw.sections||[]).length+' note sections · '+raw.cards.filter(c=>c.testOnly).length+' test-only questions. Matching notes and card text will be replaced. Review progress stays intact.';
       pending=raw;save.disabled=false;
     }catch(e){preview.textContent=e.message}
   };
@@ -108,7 +108,7 @@ function testQuestion(c){
   return {card:c.id,topic:c.topic,stem,options:options.map(o=>o[1]),key:answer[1],why:answer[2],source:c.source};
 }
 function testBank(){
-  return cardSelection().all.filter(c=>!study.topic||c.topic===study.topic).map(testQuestion).filter(Boolean);
+  return data.cards.filter(c=>c.module===moduleId&&(!study.id||c.pack===study.id)&&(!study.topic||c.topic===study.topic)).map(testQuestion).filter(Boolean);
 }
 function testHistory(){
   return Object.entries(data.testAttempts||{}).filter(([,a])=>a.module===moduleId&&(!study.id||a.pack===study.id))
@@ -136,6 +136,27 @@ function testSummary(id,a){
     (missed.length?btn('testRetry','Retry missed ('+missed.length+')','data-id="'+escapeHtml(id)+'"')+detail(missed):'<p>All correct.</p>')+
     (missed.length<rows.length?'<details><summary>Correct answers</summary>'+detail(rows.filter(r=>r.pick===r.q.key))+'</details>':'')+'</details>';
 }
+function testRound(bank,limit){
+  const last=new Map();
+  for(const [,a] of testHistory()){
+    for(const [id] of a.answers){
+      const key=data.testItems[id].card;
+      if(!last.has(key))last.set(key,a.end);
+    }
+  }
+  const pool=shuffledIds(bank.map((_,id)=>({id}))).map(i=>bank[i]);
+  if(limit>=pool.length)return pool;
+  const out=[],topics=new Set();
+  while(out.length<limit){
+    const rank=q=>[last.has(q.card)?1:0,topics.has(q.topic)?1:0,last.get(q.card)||0];
+    pool.sort((a,b)=>{
+      const x=rank(a),y=rank(b);
+      return x[0]-y[0]||x[1]-y[1]||x[2]-y[2];
+    });
+    const next=pool.shift();out.push(next);topics.add(next.topic);
+  }
+  return out;
+}
 function testPage(){
   const run=study.test;
   let html='<section class="panel testPanel" tabindex="-1">';
@@ -155,8 +176,8 @@ function testPage(){
   const last=rows.at(-1);
   if(result)html+='<small>Test complete</small><h2>'+testScore(rows)+' · '+digits(result.elapsed)+'</h2><small>Final question</small><p>'+escapeHtml(last.q.stem)+'</p>'+testFeedback(last.q,last.pick);
   return html+'<h2>Multiple-choice test</h2>'+
-    (bank.length?'<p>Choose one answer per question. You’ll see the explanation immediately. Time runs from start to your final answer, including breaks.</p><div class="actions">'+
-    btn('testStart','Full test · '+bank.length,'class="primary"')+(bank.length>5?btn('testShort','Quick test · 5'):'')+'</div>':
+    (bank.length?'<p>Choose one answer per question. You’ll see the explanation immediately. Time runs from start to your final answer, including breaks. Shorter tests prioritise unseen questions across topics.</p><div class="actions">'+
+    (bank.length>15?btn('testMix','Mixed test · 15','class="primary"'):'')+btn('testStart','Full test · '+bank.length,bank.length>15?'':'class="primary"')+(bank.length>5?btn('testShort','Quick test · 5'):'')+'</div>':
     '<p>No multiple-choice questions here. Try All topics.</p>')+
     '<h3>'+(study.result?'Results and past attempts':'Past attempts')+'</h3><small>Newest first · '+history.length+' completed</small>'+
     history.map(([id,a])=>testSummary(id,a)).join('')+'</section>';
@@ -177,13 +198,13 @@ async function testAction(name,id){
     if(run?.saving||!confirm('Discard this unfinished test? Completed attempts will stay in your history.'))return;
     delete study.test;
   }else if(!run){
-    if(!['testStart','testShort','testRetry'].includes(name))return;
+    if(!['testStart','testShort','testMix','testRetry'].includes(name))return;
     const prior=name==='testRetry'?data.testAttempts[id]:null;
     const bank=prior?testAnswers(prior).filter(r=>r.pick!==r.q.key).map(r=>r.q):testBank();
     if(!bank.length)return;
-    const questions=shuffledIds(bank.map((_,id)=>({id}))).slice(0,name==='testShort'?5:bank.length).map(i=>bank[i]);
+    const questions=testRound(bank,name==='testShort'?5:name==='testMix'?15:bank.length);
     study.result=null;
-    study.test={id:uid(),module:moduleId,pack:prior?.pack??study.id,label:prior?'Retry missed':(study.topic||'All topics')+(name==='testShort'?' · Quick':' · Full'),
+    study.test={id:uid(),module:moduleId,pack:prior?.pack??study.id,label:prior?'Retry missed':(study.topic||'All topics')+(name==='testShort'?' · Quick':name==='testMix'?' · Mixed':' · Full'),
       questions,picks:[],index:0,start:Date.now()};
   }else if(!run.saving){
     if(name==='testPick'&&run.picks.length===run.index&&/^[A-D]$/.test(id)){
@@ -207,7 +228,7 @@ async function testAction(name,id){
 
 
 function hasTest(){
-  return study.page==='Test'||cardSelection().all.some(c=>testQuestion(c))||testHistory().length>0;
+  return study.page==='Test'||data.cards.some(c=>c.module===moduleId&&(!study.id||c.pack===study.id)&&testQuestion(c))||testHistory().length>0;
 }
 function studyControls(guides,guide,all,filtersOnly=false){
   if(!guides.length||study.test&&study.page==='Test')return '';
@@ -540,7 +561,7 @@ function shuffledIds(cards,current){
   return ids;
 }
 function cardSelection(){
-  const all=data.cards.filter(c=>c.module===moduleId&&(!study.id||c.pack===study.id));
+  const all=data.cards.filter(c=>!c.testOnly&&c.module===moduleId&&(!study.id||c.pack===study.id));
   const cards=all.filter(c=>(!study.topic||c.topic===study.topic)&&(!study.kind||c.kind===study.kind));
   const due=cards.filter(c=>c.due<=Date.now()).sort((a,b)=>a.due-b.due);
   const queue=study.page==='Practice'?cards:due;
@@ -765,7 +786,7 @@ async function beginStudy(id,resume=false){
     const packs=activity(id).guides||[];
     const pack=packs.find(p=>data.cards.some(c=>c.module===id&&c.pack===p.id));
     selectPack(pack?.id||'');
-    if(!data.cards.some(c=>c.module===id&&(!study.id||c.pack===study.id)&&c.due<=Date.now()))study.page='Practice';
+    if(!data.cards.some(c=>c.module===id&&(!study.id||c.pack===study.id)&&!c.testOnly&&c.due<=Date.now()))study.page='Practice';
     if(resume&&suspendedStudy?.session===session)study=suspendedStudy.study;
     suspendedStudy=null;
     history.pushState({studySession:session},'','#study');

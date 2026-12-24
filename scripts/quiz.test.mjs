@@ -18,13 +18,14 @@ if(pack){
 const original=JSON.stringify(data.cards);
 assert.match(modulePage(),/data-id="Test"/);
 study.page='Test';
-assert.equal(testBank().length,pack?12:8);
+assert.equal(testBank().length,pack?pack.cards.filter(c=>c.kind==="MCQ").length:8);
 render=()=>modulePage();
 change=async fn=>fn(data);
 await testAction('testStart');
 const run=study.test;
 run.start-=65000;
 const base=structuredClone(data);
+assert.ok(cardSelection().all.every(c=>!c.testOnly));
 for(const [i,q] of run.questions.entries()){
  const pick=i===0?(q.key==='A'?'B':'A'):q.key;
  await testAction('testPick',pick);
@@ -39,7 +40,7 @@ for(const [i,q] of run.questions.entries()){
 assert.match(modulePage(),/Retry missed/);
 const [id,a]=testHistory()[0];
 assert.ok(a.elapsed>=65000);
-assert.equal(testScore(testAnswers(a)),pack?'11 / 12 · 92%':'7 / 8 · 88%');
+assert.equal(testScore(testAnswers(a)),(run.questions.length-1)+' / '+run.questions.length+' · '+Math.round(100*(run.questions.length-1)/run.questions.length)+'%');
 const first=structuredClone(data);
 await testAction('testRetry',id);
 assert.equal(study.test.questions.length,1);
@@ -54,6 +55,13 @@ assert.equal(study.test.questions.length,5);
 for(let i=0;i<5;i++){
  await testAction('testPick','A');
  if(i<4)await testAction('testNext');
+}
+if(testBank().length>=20){
+ const seen=new Set(testAnswers(testHistory()[0][1]).map(r=>r.q.card));
+ await testAction('testMix');
+ assert.equal(study.test.questions.length,15);
+ assert.ok(study.test.questions.every(q=>!seen.has(q.card)));
+ study.test=null;
 }
 data=mergeDiary(base,first,data);
 assert.equal(testHistory().length,2);
