@@ -124,3 +124,25 @@ assert.equal(handover.entries.find(e=>e.id==='x').end,50);
 assert.equal(handover.entries.find(e=>e.id==='a').end,80);
 assert.equal(handover.entries.find(e=>e.id==='b').end,null);
 assert.equal(handover.timer.study,true);
+const writer=device(),reader=device();
+await writer.sync();
+await writer.edit(d=>{
+ d.activities[0].guides=[{id:'gpu'}];
+ d.entries.push(entry('disputed',500,null));
+ d.timer={id:'disputed',activity:'study'};
+});
+await writer.sync();await reader.sync();
+await reader.edit(d=>{d.entries.at(-1).end=650;d.timer=null});
+await reader.sync();
+await writer.edit(d=>{
+ d.entries.at(-1).end=655;d.timer=null;
+ d.cards.push({id:'new-quiz',module:'study',pack:'gpu',kind:'MCQ',testOnly:true});
+});
+assert.equal(await writer.sync(),false);
+assert.equal(writer.issues.length,1);
+await reader.sync();
+assert.equal(reader.data.cards.at(-1).id,'new-quiz');
+assert.equal(reader.data.entries.at(-1).end,650);
+assert.equal(writer.data.entries.at(-1).end,655);
+assert.equal(await writer.sync(),false);
+assert.equal(writer.issues.length,1);

@@ -212,17 +212,29 @@ async function syncOnce(resolution){
   }catch(err){
     // Keep the prior common value only for disputed fields. Independent marks,
     // cards and entries can still travel both ways without settling those fields.
-    if(resolution||!err.conflicts||plan.handover||err.conflicts.some(c=>
-      !['notes','preferences','activities','cards'].includes(c.path[0])))throw err;
+    if(resolution||!err.conflicts||plan.handover)throw err;
     unresolved=err;
-    const expected=err.conflicts;
-    const side=value=>mergeDiary(base,left,right,{expected,choices:expected.map(()=>value)});
-    merged=side('cloud');
-    here=side('local');
-    common=mergeDiary(base,left,right,{keepBase:true});
-    if(same(left,here)&&same(right,merged)){
-      if(state.googleEnabled&&state.googleRevision!==remote.rev)await rpc('project',{rev:remote.rev,diary:right});
-      throw err;
+    if(err.conflicts.every(c=>c.path[0]==='entries'&&c.path[2]==='end')){
+      // A disputed stop time must never choose a timer or block a new quiz bank.
+      // Publish only new test IDs for a pack that already exists on Google.
+      const known=new Set([...base.cards,...right.cards].map(c=>c.id));
+      const added=left.cards.filter(c=>c.testOnly===true&&c.kind==='MCQ'&&!known.has(c.id)&&
+        right.activities.some(a=>a.id===c.module&&a.guides?.some(g=>g.id===c.pack)));
+      if(!added.length)throw err;
+      merged={...right,cards:right.cards.concat(added)};
+      here=left;
+      common={...base,cards:base.cards.concat(added)};
+    }else{
+      if(err.conflicts.some(c=>!['notes','preferences','activities','cards'].includes(c.path[0])))throw err;
+      const expected=err.conflicts;
+      const side=value=>mergeDiary(base,left,right,{expected,choices:expected.map(()=>value)});
+      merged=side('cloud');
+      here=side('local');
+      common=mergeDiary(base,left,right,{keepBase:true});
+      if(same(left,here)&&same(right,merged)){
+        if(state.googleEnabled&&state.googleRevision!==remote.rev)await rpc('project',{rev:remote.rev,diary:right});
+        throw err;
+      }
     }
   }
   if(resolution&&!plan.conflicts.length)throw Error('The versions changed. Check sync again.');

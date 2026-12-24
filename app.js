@@ -177,7 +177,7 @@ function testPage(){
   if(result)html+='<small>Test complete</small><h2>'+testScore(rows)+' · '+digits(result.elapsed)+'</h2><small>Final question</small><p>'+escapeHtml(last.q.stem)+'</p>'+testFeedback(last.q,last.pick);
   return html+'<h2>Multiple-choice test</h2>'+
     (bank.length?'<p>Choose one answer per question. You’ll see the explanation immediately. Time runs from start to your final answer, including breaks. Shorter tests prioritise unseen questions across topics.</p><div class="actions">'+
-    (bank.length>15?btn('testMix','Mixed test · 15','class="primary"'):'')+btn('testStart','Full test · '+bank.length,bank.length>15?'':'class="primary"')+(bank.length>5?btn('testShort','Quick test · 5'):'')+'</div>':
+    (bank.length>15?btn('testMix','Mixed test · 15','class="primary"'):'')+btn('testStart','Full test · '+bank.length,bank.length>15?'':'class="primary"')+(bank.length>5?btn('testShort','Quick test · 5'):'')+btn('verifyBank','Check Google copy')+'</div>':
     '<p>No multiple-choice questions here. Try All topics.</p>')+
     '<h3>'+(study.result?'Results and past attempts':'Past attempts')+'</h3><small>Newest first · '+history.length+' completed</small>'+
     history.map(([id,a])=>testSummary(id,a)).join('')+'</section>';
@@ -970,6 +970,16 @@ async function action(name,id){
   if(study.test&&study.page==='Test'&&['studyPage','endStudy','module','library'].includes(name)&&id!=='Test'){
     if(study.test.saving||!confirm('Leave this test and discard the unfinished attempt?'))return;
     delete study.test;
+  }
+  if(name==='verifyBank'){
+    const bank=testBank();
+    tell('Checking Google question bank…');
+    const remote=await rpc('read');
+    if(!remote.data)return tell('No Google diary found.');
+    const cloud=await openVault(remote.data);
+    const saved=new Map(cloud.cards.map(c=>[c.id,c]));
+    const count=bank.filter(q=>saved.has(q.card)&&same(q,testQuestion(saved.get(q.card)))).length;
+    return tell('Google copy · '+count+' / '+bank.length+' questions match');
   }
   if(name.startsWith('test'))return testAction(name,id);
   if(name==='firstUnread')return firstUnread();
