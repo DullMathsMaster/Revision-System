@@ -98,14 +98,125 @@ function studySelect(field,label,values,all){
   return '<label>'+label+'<select data-study="'+field+'">'+[['',all],...values].map(([v,l])=>
     '<option value="'+escapeHtml(v)+'" '+(study[field]===v?'selected':'')+'>'+escapeHtml(l)+'</option>').join('')+'</select></label>';
 }
+// Store a question version once so older attempts survive later pack edits.
+function testQuestion(c){
+  if(c.kind!=='MCQ')return null;
+  const [stem,...lines]=c.q.split(/\r?\n/);
+  const options=lines.map((line,i)=>line.match(/^([A-D])[.)]?\s+(.+)$/)?.slice(1));
+  const answer=c.a.match(/^([A-D])\.\s*([\s\S]+)/);
+  if(!answer||options.length!==4||options.some((o,i)=>o?.[0]!=='ABCD'[i]))return null;
+  return {card:c.id,topic:c.topic,stem,options:options.map(o=>o[1]),key:answer[1],why:answer[2],source:c.source};
+}
+function testBank(){
+  return cardSelection().all.filter(c=>!study.topic||c.topic===study.topic).map(testQuestion).filter(Boolean);
+}
+function testHistory(){
+  return Object.entries(data.testAttempts||{}).filter(([,a])=>a.module===moduleId&&(!study.id||a.pack===study.id))
+    .sort((a,b)=>b[1].end-a[1].end);
+}
+function testAnswers(a){
+  return a.answers.map(([id,pick])=>({q:data.testItems[id],pick}));
+}
+function testScore(rows){
+  const correct=rows.filter(r=>r.pick===r.q.key).length;
+  return correct+' / '+rows.length+' · '+Math.round(100*correct/rows.length)+'%';
+}
+function testFeedback(q,pick){
+  const ok=pick===q.key;
+  const choice=k=>k+' · '+escapeHtml(q.options['ABCD'.indexOf(k)]);
+  return '<div class="testFeedback '+(ok?'right':'wrong')+'"><strong>'+(ok?'✓ Correct':'Incorrect · You chose '+choice(pick))+
+    '</strong><p>Correct answer · '+choice(q.key)+'</p><p>'+escapeHtml(q.why)+'</p><small>'+escapeHtml(q.source||q.topic||'')+'</small></div>';
+}
+function testSummary(id,a){
+  const rows=testAnswers(a),missed=rows.filter(r=>r.pick!==r.q.key);
+  const date=new Date(a.end).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+  const detail=items=>items.map(({q,pick})=>'<div class="testDetail"><small>'+escapeHtml(q.topic||'')+'</small><p>'+escapeHtml(q.stem)+'</p>'+testFeedback(q,pick)+'</div>').join('');
+  return '<details class="testAttempt" '+(study.result===id?'open':'')+'><summary><strong>'+testScore(rows)+'</strong> · '+digits(a.elapsed)+
+    '<small>'+date+' · '+escapeHtml(a.label)+' · '+missed.length+' missed</small></summary>'+
+    (missed.length?btn('testRetry','Retry missed ('+missed.length+')','data-id="'+escapeHtml(id)+'"')+detail(missed):'<p>All correct.</p>')+
+    (missed.length<rows.length?'<details><summary>Correct answers</summary>'+detail(rows.filter(r=>r.pick===r.q.key))+'</details>':'')+'</details>';
+}
+function testPage(){
+  const run=study.test;
+  let html='<section class="panel testPanel" tabindex="-1">';
+  if(run){
+    const q=run.questions[run.index],pick=run.picks[run.index];
+    return html+'<div class="row"><strong>Question '+(run.index+1)+' of '+run.questions.length+'</strong>'+btn('testQuit','Discard test')+'</div>'+
+      '<progress aria-label="Questions answered" value="'+run.picks.length+'" max="'+run.questions.length+'"></progress>'+
+      '<small>'+escapeHtml(q.topic||'')+'</small><h2>'+escapeHtml(q.stem)+'</h2>'+
+      q.options.map((text,i)=>{
+        const k='ABCD'[i];
+        return btn('testPick',k+' · '+escapeHtml(text),'class="studyChoice '+(pick&&k===q.key?'correct':pick===k?'missed':'')+'" data-id="'+k+'" '+(pick?'disabled':''));
+      }).join('')+(pick?testFeedback(q,pick)+btn('testNext',run.index===run.questions.length-1?'Save result':'Next question','class="primary"'):'')+'</section>';
+  }
+  const bank=testBank(),history=testHistory();
+  const result=data.testAttempts?.[study.result];
+  const rows=result?testAnswers(result):[];
+  const last=rows.at(-1);
+  if(result)html+='<small>Test complete</small><h2>'+testScore(rows)+' · '+digits(result.elapsed)+'</h2><small>Final question</small><p>'+escapeHtml(last.q.stem)+'</p>'+testFeedback(last.q,last.pick);
+  return html+'<h2>Multiple-choice test</h2>'+
+    (bank.length?'<p>Choose one answer per question. You’ll see the explanation immediately. Time runs from start to your final answer, including breaks.</p><div class="actions">'+
+    btn('testStart','Full test · '+bank.length,'class="primary"')+(bank.length>5?btn('testShort','Quick test · 5'):'')+'</div>':
+    '<p>No multiple-choice questions here. Try All topics.</p>')+
+    '<h3>'+(study.result?'Results and past attempts':'Past attempts')+'</h3><small>Newest first · '+history.length+' completed</small>'+
+    history.map(([id,a])=>testSummary(id,a)).join('')+'</section>';
+}
+function recordTest(d,run){
+  d.testItems??={};d.testAttempts??={};
+  if(d.testAttempts[run.id])return;
+  const answers=run.questions.map((q,i)=>{
+    const key=Object.keys(d.testItems).find(k=>JSON.stringify(d.testItems[k])===JSON.stringify(q))||uid();
+    d.testItems[key]=q;
+    return [key,run.picks[i]];
+  });
+  d.testAttempts[run.id]={module:run.module,pack:run.pack,label:run.label,end:run.end,elapsed:Math.max(0,run.end-run.start),answers};
+}
+async function testAction(name,id){
+  const run=study.test;
+  if(name==='testQuit'){
+    if(run?.saving||!confirm('Discard this unfinished test? Completed attempts will stay in your history.'))return;
+    delete study.test;
+  }else if(!run){
+    if(!['testStart','testShort','testRetry'].includes(name))return;
+    const prior=name==='testRetry'?data.testAttempts[id]:null;
+    const bank=prior?testAnswers(prior).filter(r=>r.pick!==r.q.key).map(r=>r.q):testBank();
+    if(!bank.length)return;
+    const questions=shuffledIds(bank.map((_,id)=>({id}))).slice(0,name==='testShort'?5:bank.length).map(i=>bank[i]);
+    study.result=null;
+    study.test={id:uid(),module:moduleId,pack:prior?.pack??study.id,label:prior?'Retry missed':(study.topic||'All topics')+(name==='testShort'?' · Quick':' · Full'),
+      questions,picks:[],index:0,start:Date.now()};
+  }else if(!run.saving){
+    if(name==='testPick'&&run.picks.length===run.index&&/^[A-D]$/.test(id)){
+      run.picks.push(id);
+      if(run.picks.length===run.questions.length)run.end=Date.now();
+    }else if(name==='testNext'&&run.picks.length>run.index&&!run.end)run.index++;
+    else if(name!=='testNext'||!run.end)return;
+    if(run.end){
+      run.saving=true;
+      const owner=study;
+      try{
+        await change(d=>recordTest(d,run));
+        owner.result=run.id;delete owner.test;
+      }finally{run.saving=false;render()}
+    }
+  }else return;
+  render();
+  const panel=$('.testPanel');
+  panel?.focus({preventScroll:true});panel?.scrollIntoView({block:'start'});
+}
+
+
+function hasTest(){
+  return study.page==='Test'||cardSelection().all.some(c=>testQuestion(c))||testHistory().length>0;
+}
 function studyControls(guides,guide,all,filtersOnly=false){
-  if(!guides.length)return '';
+  if(!guides.length||study.test&&study.page==='Test')return '';
   const options=items=>[...new Set(items.filter(Boolean))].map(t=>[t,t]);
   const filters='<div class="studyFilters">'+studySelect('id','Submodule',guides.map(g=>[g.id,g.title]),'All cards')+
     (guide?studySelect('topic','Topic',options([...guide.sections.map(s=>s.topic),...all.map(c=>c.topic)]),'All topics')+
-      (study.page==='Notes'?'':studySelect('kind','Question type',options(all.map(c=>c.kind)),'All types')):'')+'</div>';
+      (['Notes','Test'].includes(study.page)?'':studySelect('kind','Question type',options(all.map(c=>c.kind)),'All types')):'')+'</div>';
   return filtersOnly?filters:filters+
-    '<div class="actions">'+['Review','Practice','Notes','Library'].filter(p=>p!=='Notes'||guide?.sections.length).map(p=>btn('studyPage',p,'data-id="'+p+'" aria-pressed="'+(study.page===p)+'"')).join('')+'</div>';
+    '<div class="actions">'+['Review','Practice','Notes','Test','Library'].filter(p=>p!=='Test'||hasTest()).filter(p=>p!=='Notes'||guide?.sections.length).map(p=>btn('studyPage',p,'data-id="'+p+'" aria-pressed="'+(study.page===p)+'"')).join('')+'</div>';
 }
 // General computing vocabulary. Course notes and practice prompts stay in the diary.
 const gpuTerms=[
@@ -409,8 +520,9 @@ function studyNotes(guide){
 }
 function changeStudy(field,value){
   if(field==='id')selectPack(value);
+  else if(field==='topic'&&study.page==='Test'){study.topic=value;study.result=null}
   else{
-    if(field==='page'&&value==='Notes')study.kind='';
+    if(field==='page'&&['Notes','Test'].includes(value))study.kind='';
     study[field]=value;study.index=0;study.order=null;reveal=false;
   }
   render();
@@ -691,6 +803,7 @@ window.addEventListener('popstate',()=>{
 function focusPage(a,guide,guides,all,cards,due,c,practice){
   const modes=['Review','Practice'];
   if(guide?.sections.length)modes.push('Notes');
+  if(hasTest())modes.push('Test');
   const filters=studyControls(guides,guide,all,true);
   const count=practice?(cards.length?study.index+1:0)+' / '+cards.length:due.length+' due';
   const label=guide?.title||'All cards';
@@ -701,6 +814,7 @@ function focusPage(a,guide,guides,all,cards,due,c,practice){
     <h1 tabindex="-1" id="focusTitle">${escapeHtml(a.name)}</h1>
     ${filters?`<details class="focusFilters"><summary>${escapeHtml([label,study.topic,study.kind].filter(Boolean).join(' · '))} <span>Filters</span></summary>${filters}</details>`:''}
     <div class="focusModes">${modes.map(m=>btn('studyPage',m,'data-id="'+m+'" aria-pressed="'+(m===study.page)+'"')).join('')}</div>`;
+  if(study.page==='Test')return toolbar+testPage();
   if(study.page==='Notes'&&guide)return toolbar+studyNotes(guide);
   const answer=c&&reveal?`<div class="feedback"><p class="note">${explainText(c.a,glossaryFor(guide))}</p><small>${escapeHtml(c.source||'')}</small></div>`:'';
   const controls=!c?'':practice?
@@ -727,6 +841,7 @@ function modulePage(){
   const header=`<div class="top"><h3>${escapeHtml(a.name)}</h3><div class="actions">${btn('rename','Edit module')} ${btn('addCard','Add card')} ${btn('importPack','Import study pack')}</div></div>
   ${studyControls(guides,guide,all)}
   <div class="metrics">${[['Module time',duration(time)],['Due',due.length+' / '+cards.length],['Reviews',cards.reduce((s,c)=>s+c.reviews,0)]].map(([k,v])=>`<div class="metric"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>`;
+  if(study.page==='Test')return header+testPage();
   if(study.page==='Notes'&&guide)return header+studyNotes(guide);
   const library=()=>`<section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong class="cardText">${escapeHtml(c.q)}</strong><details><summary>Answer</summary><p class="note">${explainText(c.a,glossaryFor(guide))}</p><small>${escapeHtml(c.source||"")}</small></details>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
   if(study.page==='Library')return header+library();
@@ -831,6 +946,11 @@ function logEntry(id){
     });
 }
 async function action(name,id){
+  if(study.test&&study.page==='Test'&&['studyPage','endStudy','module','library'].includes(name)&&id!=='Test'){
+    if(study.test.saving||!confirm('Leave this test and discard the unfinished attempt?'))return;
+    delete study.test;
+  }
+  if(name.startsWith('test'))return testAction(name,id);
   if(name==='firstUnread')return firstUnread();
   if(name==='verifyReading')return verifyReading();
   if(name==='resetReading')return resetReading();

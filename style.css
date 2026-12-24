@@ -283,3 +283,18 @@ body button.termLink:hover,body button.termLink:focus-visible{background:var(--p
 .syncChoice label input{display:inline;width:auto;margin:0 6px 0 0;accent-color:var(--green)}
 .syncChoice span{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem;font-weight:400;margin-top:8px;max-height:12rem;overflow:auto}
 #modal:has(.syncChoice){width:min(94vw,630px);max-height:90dvh;overflow:auto}
+.testPanel{scroll-margin-top:95px;overflow-wrap:anywhere;outline:none}
+.testPanel h2,.testPanel p,.testPanel .actions{margin:10px 0}
+.testPanel h3{margin-top:24px}
+.testPanel progress{display:block;width:100%;height:10px;accent-color:var(--green);margin:14px 0}
+.testPanel .studyChoice{min-height:48px;padding:12px}
+.testPanel .studyChoice:disabled{color:inherit;opacity:1;cursor:default}
+.testPanel .missed{border:2px solid #d67752}
+.testFeedback{padding:10px 14px;border-radius:8px;background:var(--pale);border-left:4px solid var(--green);margin:14px 0;line-height:1.55}
+.testFeedback.wrong{border-color:#d67752}
+.testAttempt{border-top:1px solid var(--line);margin-top:10px}
+.testAttempt summary{padding:13px 0}
+.testAttempt summary small{display:block;margin-top:4px}
+.testDetail{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.testPanel>.primary{width:100%;min-height:46px}
+@media(max-width:420px){.focusModes button{font-size:.86rem;padding-inline:1px}}

@@ -19,7 +19,7 @@ function mergeDiary(base,local,remote,plan={}){
     return dispute(path,label,left,right);
   }
   const ids=(...objects)=>new Set(objects.flatMap(o=>Object.keys(o||{})));
-  for(const name of ['readBlocks','streakDays','notes','preferences']){
+  for(const name of ['readBlocks','streakDays','notes','preferences','testItems','testAttempts']){
     if(!base[name]&&!local[name]&&!remote[name])continue;
     const result={};
     for(const key of ids(local[name],remote[name])){
