@@ -74,7 +74,7 @@ function importPack(){
   dialog('Import study pack','<p>'+escapeHtml(activity(module).name)+'</p><label>Study pack (.json)<input id="packFile" type="file" accept=".json" required></label><p id="preview" role="status"></p>',async()=>{
     if(!pending)throw Error('Select a valid pack.');
     await change(d=>addPack(d,module,pending));
-    selectPack(pending.id);
+    selectPack(pending.id);rememberPack();
     render();
   });
   let pending;
@@ -230,12 +230,67 @@ async function testAction(name,id){
 function hasTest(){
   return study.page==='Test'||data.cards.some(c=>c.module===moduleId&&(!study.id||c.pack===study.id)&&testQuestion(c))||testHistory().length>0;
 }
+// One page per imported guide. Remember the selection separately for each module.
+const pageMemory=new Map();
+function rememberPack(){
+  pageMemory.set(moduleId,study.id);
+  try{localStorage.setItem(storage+'.page.'+moduleId,study.id)}catch{}
+}
+function preferredPack(guides,fallback){
+  let id=pageMemory.get(moduleId);
+  try{id??=localStorage.getItem(storage+'.page.'+moduleId)}catch{}
+  return id===''||guides.some(g=>g.id===id)?id:fallback;
+}
+function switchPack(id){
+  const guides=activity(moduleId).guides||[];
+  const guide=guides.find(g=>g.id===id);
+  if(id&&!guide)return;
+  const mode=study.page;
+  selectPack(id);
+  if(mode==='Notes'&&!guide?.sections.length||mode==='Test'&&!hasTest())study.page='Review';
+  else study.page=mode;
+  rememberPack();
+}
+function blockIds(guide,section){
+  const occurrences=new Map();
+  return section.blocks.map(block=>{
+    const key=JSON.stringify(block),n=occurrences.get(key)||0;
+    occurrences.set(key,n+1);
+    return readingId(guide,section,block,n);
+  });
+}
+function pageStats(guide){
+  const cards=data.cards.filter(c=>c.module===moduleId&&(!guide||c.pack===guide.id)&&!c.testOnly);
+  const ids=guide?guide.sections.flatMap(s=>blockIds(guide,s)):[];
+  const done=ids.filter(id=>data.readBlocks?.[id]).length;
+  const percent=readingPercent(done,ids.length);
+  return (ids.length?percent+'% read · ':'')+cards.length+(cards.length===1?' card · ':' cards · ')+cards.filter(c=>c.due<=Date.now()).length+' due';
+}
+function packNavigation(guides){
+  if(!guides.length)return '';
+  const index=guides.findIndex(g=>g.id===study.id),guide=guides[index];
+  const arrow=(target,label,glyph)=>btn('openPack',glyph,'aria-label="'+label+' submodule" '+(target?'data-id="'+escapeHtml(target.id)+'"':'disabled'));
+  const stats=guides.map(pageStats);
+  const item=(g,i)=>{
+    const id=g?.id||'';
+    return '<button type="button" data-action="openPack" data-id="'+escapeHtml(id)+'" '+(id===study.id?'aria-current="page"':'')+'>'+
+      '<strong>'+(g?(i+1)+'. '+escapeHtml(g.title):'All cards')+'</strong><span>'+(g?stats[i]:pageStats())+'</span></button>';
+  };
+  return '<section class="packNav" aria-label="Submodule pages"><div class="packRow">'+
+    arrow(guides[index-1],'Previous','‹')+
+    '<button type="button" class="packTitle" data-action="listPacks" aria-expanded="false" aria-controls="packList">'+
+    '<span>'+(guide?'Submodule '+(index+1)+' of '+guides.length:'Across all submodules')+' ▾</span>'+
+    '<strong>'+escapeHtml(guide?.title||'All cards')+'</strong><span>'+(stats[index]||pageStats())+'</span></button>'+
+    arrow(guides[index+1],'Next','›')+'</div><div id="packList" hidden>'+guides.map(item).join('')+item(null)+'</div></section>';
+}
+
+
 function studyControls(guides,guide,all,filtersOnly=false){
   if(!guides.length||study.test&&study.page==='Test')return '';
   const options=items=>[...new Set(items.filter(Boolean))].map(t=>[t,t]);
-  const filters='<div class="studyFilters">'+studySelect('id','Submodule',guides.map(g=>[g.id,g.title]),'All cards')+
-    (guide?studySelect('topic','Topic',options([...guide.sections.map(s=>s.topic),...all.map(c=>c.topic)]),'All topics')+
-      (['Notes','Test'].includes(study.page)?'':studySelect('kind','Question type',options(all.map(c=>c.kind)),'All types')):'')+'</div>';
+  const filters=guide?'<div class="studyFilters">'+
+    studySelect('topic','Topic',options([...guide.sections.map(s=>s.topic),...all.map(c=>c.topic)]),'All topics')+
+      (['Notes','Test'].includes(study.page)?'':studySelect('kind','Question type',options(all.map(c=>c.kind)),'All types'))+'</div>':'';
   return filtersOnly?filters:filters+
     '<div class="actions">'+['Review','Practice','Notes','Test','Library'].filter(p=>p!=='Test'||hasTest()).filter(p=>p!=='Notes'||guide?.sections.length).map(p=>btn('studyPage',p,'data-id="'+p+'" aria-pressed="'+(study.page===p)+'"')).join('')+'</div>';
 }
@@ -437,8 +492,11 @@ function readingId(guide,section,block,occurrence){
   }
   return (a>>>0).toString(36)+'-'+(b>>>0).toString(36);
 }
+function readingPercent(done,total){
+  return total?(done===total?100:Math.min(99,Math.round(done*100/total))):0;
+}
 function readingMeter(done,total){
-  const percent=total?(done===total?100:Math.min(99,Math.round(done*100/total))):0;
+  const percent=readingPercent(done,total);
   return '<strong>'+percent+'%</strong><progress aria-label="Reading progress" max="'+(total||1)+'" value="'+done+'"></progress><span>'+done+' / '+total+' read</span>';
 }
 function readingCount(done,total){
@@ -494,6 +552,8 @@ function updateReading(){
     lesson.querySelector('.readingCount').textContent=readingCount(count,boxes.length);
     done+=count;total+=boxes.length;
   }
+  const nav=$('.packNav');
+  if(nav)nav.outerHTML=packNavigation(activity(moduleId).guides);
   const meter=$('#readingMeter');
   if(meter){
     meter.querySelector('.readingStats').innerHTML=readingMeter(done,total);
@@ -518,12 +578,10 @@ function studyNotes(guide){
   const lessons=guide.sections.filter(s=>!study.topic||s.topic===study.topic).map(s=>{
     const seen=new Set();
     const link=value=>explainText(value,enabled,seen);
-    const occurrences=new Map();
+    const ids=blockIds(guide,s);
     let count=0;
     const blocks=s.blocks.map((b,index)=>{
-      const key=JSON.stringify(b),occurrence=occurrences.get(key)||0;
-      occurrences.set(key,occurrence+1);
-      const id=readingId(guide,s,b,occurrence),read=data.readBlocks?.[id];
+      const id=ids[index],read=data.readBlocks?.[id];
       if(read)count++;
       const content=Array.isArray(b)?'<div class="studyTable"><table>'+b.map((row,i)=>{
       const tag=i?'td':'th';
@@ -540,7 +598,7 @@ function studyNotes(guide){
   return readingToolbar(done,total)+'<small class="readHint">Tap a box or its text to mark it read. Tap again to undo.'+(study.topic?' Progress covers this topic.':'')+'</small>'+intro+lessons;
 }
 function changeStudy(field,value){
-  if(field==='id')selectPack(value);
+  if(field==='id')switchPack(value);
   else if(field==='topic'&&study.page==='Test'){study.topic=value;study.result=null}
   else{
     if(field==='page'&&['Notes','Test'].includes(value))study.kind='';
@@ -785,7 +843,7 @@ async function beginStudy(id,resume=false){
     moduleId=selected=id;
     const packs=activity(id).guides||[];
     const pack=packs.find(p=>data.cards.some(c=>c.module===id&&c.pack===p.id));
-    selectPack(pack?.id||'');
+    selectPack(preferredPack(packs,pack?.id||''));
     if(!data.cards.some(c=>c.module===id&&(!study.id||c.pack===study.id)&&!c.testOnly&&c.due<=Date.now()))study.page='Practice';
     if(resume&&suspendedStudy?.session===session)study=suspendedStudy.study;
     suspendedStudy=null;
@@ -827,13 +885,14 @@ function focusPage(a,guide,guides,all,cards,due,c,practice){
   if(hasTest())modes.push('Test');
   const filters=studyControls(guides,guide,all,true);
   const count=practice?(cards.length?study.index+1:0)+' / '+cards.length:due.length+' due';
-  const label=guide?.title||'All cards';
+  const label=study.topic||'All topics';
   const toolbar=`<div class="focusBar">
     <button type="button" data-action="toggleClock" aria-expanded="${!!focusSession.showTime}" aria-controls="focusClock">${focusSession.showTime?'Show less':'Show more'}</button>
     <span id="focusClock" class="focusTime" ${focusSession.showTime?'':'hidden'}>${digits(sessionMs())}</span>
     ${btn('endStudy','End session','class="primary"')}</div>
     <h1 tabindex="-1" id="focusTitle">${escapeHtml(a.name)}</h1>
-    ${filters?`<details class="focusFilters"><summary>${escapeHtml([label,study.topic,study.kind].filter(Boolean).join(' · '))} <span>Filters</span></summary>${filters}</details>`:''}
+    ${packNavigation(guides)}
+    ${filters?`<details class="focusFilters"><summary>${escapeHtml([label,study.kind].filter(Boolean).join(' · '))} <span>Filters</span></summary>${filters}</details>`:''}
     <div class="focusModes">${modes.map(m=>btn('studyPage',m,'data-id="'+m+'" aria-pressed="'+(m===study.page)+'"')).join('')}</div>`;
   if(study.page==='Test')return toolbar+testPage();
   if(study.page==='Notes'&&guide)return toolbar+studyNotes(guide);
@@ -851,7 +910,7 @@ function focusPage(a,guide,guides,all,cards,due,c,practice){
 
 function modulePage(){
   const a=activity(moduleId), guides=a.guides||[];
-  if(study.module!==moduleId||study.id&&!guides.some(g=>g.id===study.id))selectPack(guides[0]?.id||'');
+  if(study.module!==moduleId||study.id&&!guides.some(g=>g.id===study.id))selectPack(preferredPack(guides,guides[0]?.id||''));
   const guide=guides.find(g=>g.id===study.id);
   const {all,cards,due,queue}=cardSelection();
   const practice=study.page==='Practice';
@@ -860,6 +919,7 @@ function modulePage(){
   if(focusSession)return focusPage(a,guide,guides,all,cards,due,c,practice);
   const time=data.entries.filter(e=>e.activity===a.id).reduce((s,e)=>s+Math.max(0,(e.end??Date.now())-e.start),0);
   const header=`<div class="top"><h3>${escapeHtml(a.name)}</h3><div class="actions">${btn('rename','Edit module')} ${btn('addCard','Add card')} ${btn('importPack','Import study pack')}</div></div>
+  ${packNavigation(guides)}
   ${studyControls(guides,guide,all)}
   <div class="metrics">${[['Module time',duration(time)],['Due',due.length+' / '+cards.length],['Reviews',cards.reduce((s,c)=>s+c.reviews,0)]].map(([k,v])=>`<div class="metric"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>`;
   if(study.page==='Test')return header+testPage();
@@ -967,9 +1027,27 @@ function logEntry(id){
     });
 }
 async function action(name,id){
-  if(study.test&&study.page==='Test'&&['studyPage','endStudy','module','library'].includes(name)&&id!=='Test'){
+  if(name==='listPacks'){
+    const list=$('#packList');
+    list.hidden=!list.hidden;
+    $('.packTitle').setAttribute('aria-expanded',String(!list.hidden));
+    return;
+  }
+  if(name==='openPack'&&id===study.id){
+    $('#packList').hidden=true;
+    $('.packTitle').setAttribute('aria-expanded','false');
+    $('.packTitle').focus({preventScroll:true});return;
+  }
+  if(study.test&&study.page==='Test'&&['studyPage','endStudy','module','library','openPack'].includes(name)&&!(name==='studyPage'&&id==='Test')){
     if(study.test.saving||!confirm('Leave this test and discard the unfinished attempt?'))return;
     delete study.test;
+  }
+  if(name==='openPack'){
+    switchPack(id);render();
+    $('.packTitle').focus({preventScroll:true});
+    if(focusSession)window.scrollTo(0,0);
+    else $('.packNav').scrollIntoView({block:'start'});
+    return;
   }
   if(name==='verifyBank'){
     const bank=testBank();

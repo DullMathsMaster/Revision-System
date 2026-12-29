@@ -298,3 +298,24 @@ body button.termLink:hover,body button.termLink:focus-visible{background:var(--p
 .testDetail{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
 .testPanel>.primary{width:100%;min-height:46px}
 @media(max-width:420px){.focusModes button{font-size:.86rem;padding-inline:1px}}
+/* Submodule pages */
+.packNav{margin:14px 0;scroll-margin-top:12px;min-width:0}
+.packRow{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;gap:8px;align-items:center}
+.packRow>button:not(.packTitle){font-size:1.8rem;line-height:1;padding:0;min-height:46px;border-radius:50%}
+.packRow>button:disabled{opacity:.32;cursor:default}
+.packNav .packTitle,#packList button{display:grid;gap:3px;padding:10px 14px;line-height:1.35;overflow-wrap:anywhere;border-radius:12px}
+.packNav .packTitle{background:var(--pale);border:1px solid var(--line);text-align:center}
+.packNav .packTitle:is(:hover,[aria-expanded=true]),#packList button[aria-current=page]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.packNav span{font-size:.82rem;font-weight:450}
+.packTitle span:first-child{font-weight:650;color:var(--green)}
+.packNav strong{font-size:1.06rem}
+#packList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:8px;padding:10px 0;max-height:48dvh;overflow:auto}
+#packList button{text-align:left;align-content:start}
+#packList button[aria-current=page]{background:var(--pale);color:inherit}
+.studying .packNav{margin:0}
+@media(max-width:480px){
+  .packRow{gap:4px;grid-template-columns:44px minmax(0,1fr) 44px}
+  .packNav .packTitle{padding:8px 5px}
+  .packNav strong{font-size:1rem}
+  .packNav span{font-size:.78rem}
+}
