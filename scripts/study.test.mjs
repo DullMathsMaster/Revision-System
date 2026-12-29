@@ -23,3 +23,30 @@ if(process.argv[2]){
   const {guide,cards}=parsePack(raw,raw.module);
   console.log(guide.title,guide.sections.length,cards.length);
 }
+
+// New-page imports must never use the update path, even with entirely new card IDs.
+const next={...pack,createOnly:true,id:'second',title:'Second page'};
+d.readBlocks={previous:true};
+d.testAttempts={prior:{module:'m',pack:'unit',answers:[['q','A']]}};
+d.timer={id:'session',activity:'m'};
+d.entries=[{session:'session',start:10,end:null}];
+d.activities.push({id:'another',name:'Other',kind:'module',guides:[]});
+const before=JSON.stringify(d);
+const rejectWithoutChange=(target,input)=>{
+  const snapshot=JSON.stringify(d);
+  assert.throws(()=>addPack(d,target,input));
+  assert.equal(JSON.stringify(d),snapshot);
+};
+rejectWithoutChange('another',next);
+rejectWithoutChange('m',{...next,id:'unit',cards:[{...pack.cards[0],id:'different'}]});
+rejectWithoutChange('m',{...next,title:'  UNIT '});
+rejectWithoutChange('missing',next);
+assert.equal(addPack(d,'m',next).added,1);
+assert.equal(d.activities[0].guides.length,2);
+assert.equal(d.activities[0].guides[1].id,'second');
+rejectWithoutChange('m',next);
+rejectWithoutChange('m',{...next,id:'third',title:'Second   PAGE'});
+const prior=structuredClone(d);
+prior.activities[0].guides.pop();
+prior.cards.pop();
+assert.equal(JSON.stringify(prior),before);

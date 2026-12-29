@@ -42,7 +42,15 @@ function parsePack(raw, moduleName) {
 
 function addPack(d,module,raw){
   const activity=d.activities.find(m=>m.kind==='module'&&m.id===module);
+  if(!activity)throw Error('Choose an existing module.');
   const {guide,cards}=parsePack(raw,activity.name);
+  if(raw.createOnly===true){
+    const normal=s=>s.trim().replace(/\s+/g,' ').toLowerCase();
+    const duplicate=activity.guides?.some(g=>g.id===guide.id||normal(g.title)===normal(guide.title));
+    const used=d.cards.some(c=>c.module===module&&c.pack===guide.id)||
+      Object.values(d.testAttempts||{}).some(a=>a.module===module&&a.pack===guide.id);
+    if(duplicate||used)throw Error('A submodule with this name or ID already exists. Nothing was changed.');
+  }
   const guides=activity.guides??=[];
   const i=guides.findIndex(g=>g.id===guide.id);
   if(i<0)guides.push(guide);
@@ -74,7 +82,7 @@ function importPack(){
   dialog('Import study pack','<p>'+escapeHtml(activity(module).name)+'</p><label>Study pack (.json)<input id="packFile" type="file" accept=".json" required></label><p id="preview" role="status"></p>',async()=>{
     if(!pending)throw Error('Select a valid pack.');
     await change(d=>addPack(d,module,pending));
-    selectPack(pending.id);rememberPack();
+    selectPack(pending.id.trim());rememberPack();
     render();
   });
   let pending;
@@ -89,7 +97,7 @@ function importPack(){
       const raw=JSON.parse(await f.text());
       if(file.files[0]!==f)return;
       const {added,updated}=addPack(structuredClone(data),module,raw);
-      preview.textContent=raw.title+' · '+added+' new cards · '+updated+' updated · '+(raw.sections||[]).length+' note sections · '+raw.cards.filter(c=>c.testOnly).length+' test-only questions. Matching notes and card text will be replaced. Review progress stays intact.';
+      preview.textContent=(raw.createOnly===true?'New page · ':'')+raw.title+' · '+added+' new cards · '+updated+' updated · '+(raw.sections||[]).length+' note sections · '+raw.cards.filter(c=>c.testOnly).length+' test-only questions.'+(raw.createOnly===true?' Existing pages stay unchanged.':' Matching notes and card text will be replaced. Review progress stays intact.');
       pending=raw;save.disabled=false;
     }catch(e){preview.textContent=e.message}
   };
