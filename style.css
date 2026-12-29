@@ -319,3 +319,28 @@ body button.termLink:hover,body button.termLink:focus-visible{background:var(--p
   .packNav strong{font-size:1rem}
   .packNav span{font-size:.78rem}
 }
+
+.tutorial,.cardHelp{min-width:0;overflow-wrap:anywhere;text-align:left;color:#203329;font:400 1rem/1.55 system-ui,sans-serif}
+.tutorial{border:1px solid #cddfd7;border-radius:14px;background:#fff;padding:clamp(12px,3vw,24px);margin:14px 0;max-width:78ch}
+.tutorial h3{font-size:1.16rem;line-height:1.3;margin:0}
+.tutorial p{margin:10px 0 14px}
+.mathKey{background:#eef4fc;border-radius:10px;padding:12px;color:#203958}
+.mathKey>div{font:600 1.14rem/1.5 Cambria,Georgia,serif;margin-bottom:6px;white-space:pre-wrap}
+.tutorial ol{padding-left:1.6em;margin-block:16px}
+.tutorial li{padding-left:4px;margin:10px 0}
+.tutorial li::marker{font-weight:bold;color:#206452}
+.tutorial .takeaway{border-left:3px solid #d99934;padding-left:12px;margin-bottom:0}
+.cardHelp,.tutorial details{margin-top:12px}
+.cardHelp summary,.tutorial summary{font-weight:650;color:#24583e;cursor:pointer;padding:6px 0}
+.studyFig{margin:18px auto;max-width:460px;font-size:clamp(.8125rem,3.4vw,.94rem);font-variant-numeric:tabular-nums;text-align:center}
+.studyFig strong{display:block;margin-bottom:9px}
+.studyFig>div{display:flex;align-items:stretch;gap:3px;margin-bottom:3px}
+.studyFig b,.studyFig span{min-width:0;flex:1;display:grid;place-items:center;line-height:1.25;padding:6px 0}
+.studyFig b{flex:1.55;text-align:left;justify-items:start}
+.studyFig span{border-radius:5px;background:#eef2f3}
+.studyFig span.active{background:#21614e;color:white;font-weight:600}
+.studyFig span.contrast{background:#ffdfa6;color:#593109;font-weight:600}
+.studyFig figcaption{color:#425c55;line-height:1.45;margin-top:9px;text-align:left;font-size:.925rem}
+.studyFig svg{max-width:330px;width:100%}
+.symbolNote{padding:8px 10px;background:#eef4fc;color:#203958;border-radius:8px;margin:8px 0;font:400 .94rem/1.5 system-ui,sans-serif;text-align:left}
+@media(max-width:460px){.cardHelp .tutorial{margin-inline:-10px;padding:10px}.studyFig>div{gap:2px}}

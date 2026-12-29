@@ -578,6 +578,27 @@ async function toggleReading(box){
     },{reading:true});
   }finally{updateReading()}
 }
+// Reuse linked examples across cards in the same glossary. A reimport
+// creates a new glossary and therefore a fresh set of term indices.
+const tutorialCache=new WeakMap();
+function walkthrough(id,topic,book,card=false){
+  if(typeof topicTutorial!=='function')return '';
+  if(!book)return topicTutorial(id,topic,card);
+  if(!tutorialCache.has(book))tutorialCache.set(book,new Map());
+  const cache=tutorialCache.get(book),key=JSON.stringify([id,topic,card]);
+  if(!cache.has(key)){
+    const seen=new Set();
+    cache.set(key,topicTutorial(id,topic,card,value=>explainText(value,book,seen)));
+  }
+  return cache.get(key);
+}
+function symbolNote(id,value){
+  return typeof notationHelp==='function'?notationHelp(id,value):'';
+}
+function cardExplanation(c,guide){
+  return '<p class="note">'+explainText(c.a,glossaryFor(guide))+'</p>'+
+    symbolNote(c.pack,c.q+' '+c.a)+walkthrough(c.pack,c.topic,glossaryFor(guide),true);
+}
 function studyNotes(guide){
   const enabled=glossaryFor(guide);
   const intro=enabled?'<div class="termIntro"><small>Tap an underlined term for an example.</small>'+btn('glossary',enabled===gpuGlossary?'GPU glossary':'Glossary')+'</div>':'';
@@ -594,12 +615,12 @@ function studyNotes(guide){
       const content=Array.isArray(b)?'<div class="studyTable"><table>'+b.map((row,i)=>{
       const tag=i?'td':'th';
       return '<tr>'+row.map(v=>'<'+tag+'>'+escapeHtml(v)+'</'+tag+'>').join('')+'</tr>';
-      }).join('')+'</table></div>':noteParagraph(b,enabled,link);
+      }).join('')+'</table></div>':noteParagraph(b,enabled,link)+symbolNote(guide.id,b.body);
       return '<div class="readBlock"><input type="checkbox" data-read="'+id+'" aria-label="Mark '+escapeHtml(s.topic)+' block '+(index+1)+' as read" '+(read?'checked':'')+'><div>'+content+'</div></div>';
     }).join('');
     total+=s.blocks.length;done+=count;
     return '<details class="lesson" data-lesson="'+escapeHtml(JSON.stringify([moduleId,guide.id,s.topic]))+'" '+(study.topic?'open':'')+'><summary><span class="readingCount">'+readingCount(count,s.blocks.length)+'</span>'+escapeHtml(s.title)+'</summary><small>'+escapeHtml(s.source)+'</small>'+
-    retrievalCheck(guide,s)+blocks+
+    walkthrough(guide.id,s.topic,enabled)+retrievalCheck(guide,s)+blocks+
     (data.cards.some(c=>c.module===moduleId&&c.pack===guide.id&&c.topic===s.topic)?
       btn('practiseTopic','Practise this topic','data-id="'+escapeHtml(s.topic)+'"'):'')+'</details>';
   }).join('');
@@ -904,7 +925,7 @@ function focusPage(a,guide,guides,all,cards,due,c,practice){
     <div class="focusModes">${modes.map(m=>btn('studyPage',m,'data-id="'+m+'" aria-pressed="'+(m===study.page)+'"')).join('')}</div>`;
   if(study.page==='Test')return toolbar+testPage();
   if(study.page==='Notes'&&guide)return toolbar+studyNotes(guide);
-  const answer=c&&reveal?`<div class="feedback"><p class="note">${explainText(c.a,glossaryFor(guide))}</p><small>${escapeHtml(c.source||'')}</small></div>`:'';
+  const answer=c&&reveal?`<div class="feedback">${cardExplanation(c,guide)}<small>${escapeHtml(c.source||'')}</small></div>`:'';
   const controls=!c?'':practice?
     btn('prevStudy','Previous')+(!reveal?btn('reveal','Show answer','class="primary"'):'')+
       btn('nextStudy',study.index===cards.length-1?'Restart':'Next',reveal?'class="primary"':''):
@@ -932,14 +953,14 @@ function modulePage(){
   <div class="metrics">${[['Module time',duration(time)],['Due',due.length+' / '+cards.length],['Reviews',cards.reduce((s,c)=>s+c.reviews,0)]].map(([k,v])=>`<div class="metric"><small>${k}</small><strong>${v}</strong></div>`).join('')}</div>`;
   if(study.page==='Test')return header+testPage();
   if(study.page==='Notes'&&guide)return header+studyNotes(guide);
-  const library=()=>`<section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong class="cardText">${escapeHtml(c.q)}</strong><details><summary>Answer</summary><p class="note">${explainText(c.a,glossaryFor(guide))}</p><small>${escapeHtml(c.source||"")}</small></details>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
+  const library=()=>`<section class="panel"><h2>Card library <small>(${cards.length})</small></h2>${cards.map(c=>`<div class="entry"><div><strong class="cardText">${escapeHtml(c.q)}</strong><details><summary>Answer</summary>${cardExplanation(c,guide)}<small>${escapeHtml(c.source||"")}</small></details>${c.sample?'<small>Sample card</small>':''}</div><div class="entry-actions">${btn('editCard','Edit',`data-id="${c.id}"`)}${btn('deleteCard','Delete',`data-id="${c.id}"`)}</div></div>`).join('')||'<p class="empty">Your questions will appear here.</p>'}</section>`;
   if(study.page==='Library')return header+library();
   const rating=c?`<div class="actions">${btn('again','Again · 10 min',`data-id="${c.id}"`)}${btn('got','Remembered',`data-id="${c.id}"`)}</div>`:'';
   const review=`<section class="panel studyCard"><div class="row"><h2>${practice?'Practice · '+(cards.length?study.index+1:0)+' of '+cards.length:'Card review'}</h2>${shuffleButton(queue.length)}</div>
     ${practice?'<small>Practice leaves review dates unchanged.</small>':''}
     ${c?`<small>${escapeHtml(c.sample?'Sample card':[c.topic,c.kind].filter(Boolean).join(' · '))}</small>
       ${studyQuestion(c,glossaryFor(guide))}
-      ${reveal?`<div class="feedback"><p class="note">${explainText(c.a,glossaryFor(guide))}</p><small>${escapeHtml(c.source||'')}</small></div>${practice?'':rating}`:btn('reveal','Show answer','class="primary"')}
+      ${reveal?`<div class="feedback">${cardExplanation(c,guide)}<small>${escapeHtml(c.source||'')}</small></div>${practice?'':rating}`:btn('reveal','Show answer','class="primary"')}
       ${practice?`<div class="actions">${btn('prevStudy','Previous')}${btn('nextStudy',study.index===cards.length-1?'Start again':'Next')}</div>`:''}`:
       `<p class="empty">${cards.length?'All caught up. Next review '+new Date(Math.min(...cards.map(c=>c.due))).toLocaleString('en-GB')+'.':'No cards in this selection.'}</p>`}</section>`;
   return header+review+(guides.length?'<details class="lesson"><summary>Module activity</summary>':'')+`<section class="panel"><h2>Last seven days</h2>${Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-i);const ms=total(dailyEntries(day(d)).filter(e=>e.activity===a.id));return `<div class="row"><span>${d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'})}</span><small>${duration(ms)}</small></div><div class="bar"><i style="width:${Math.min(100,ms/3600000*25)}%"></i></div>`}).join('')}</section>`+(guides.length?'</details>':library());
