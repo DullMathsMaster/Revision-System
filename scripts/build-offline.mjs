@@ -15,4 +15,3 @@ const worker=header+read('scripts/worker.template.js');
 if(process.argv.includes('--check')){
   if(read('sw.js')!==worker)throw Error('Refresh the offline files with node scripts/build-offline.mjs');
 }else writeFileSync(path('sw.js'),worker);
-
