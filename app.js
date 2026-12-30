@@ -750,6 +750,7 @@ async function unlock(password,proof='') {
   if(hex(await digest('verify:'+password))!==KEY_CHECK) throw Error('That access key does not match this diary.');
   vault=await crypto.subtle.importKey('raw',await digest('vault:'+password),'AES-GCM',false,['encrypt','decrypt']);
   token=hex(await digest('sync:'+password));snapshot=localStorage.getItem(storage);
+  if(!snapshot && navigator.onLine===false)throw Error('Connect once to download your diary on this device.');
   data=snapshot?await openVault(snapshot):fresh();selected=data.timer?.activity || data.activities[0].id;
   adminMode=Boolean(proof) && hex(await digest('admin:'+proof))===ADMIN_CHECK;
   view=adminMode?'dashboard':'day';calendarMode=adminMode?'month':'day';
@@ -1181,7 +1182,7 @@ async function action(name,id){
   }
 
 }
-async function guard(fn){try{await fn()}catch(e){tell(e.message||'Unable to save the diary.')}}
+async function guard(fn){try{await fn()}catch(e){tell(e.name==='QuotaExceededError'?'Device storage is full. This change could not be saved. Free space and retry without clearing site data.':e.message||'Unable to save the diary.')}}
 $('#admin').href=ADMIN_URL;
 $('#unlock').onsubmit=e=>{e.preventDefault();guard(()=>unlock(e.target.querySelector('input[type=password]').value.trim()))};
 $('#unlock button').disabled=false;

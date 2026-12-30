@@ -344,3 +344,11 @@ body button.termLink:hover,body button.termLink:focus-visible{background:var(--p
 .studyFig svg{max-width:330px;width:100%}
 .symbolNote{padding:8px 10px;background:#eef4fc;color:#203958;border-radius:8px;margin:8px 0;font:400 .94rem/1.5 system-ui,sans-serif;text-align:left}
 @media(max-width:460px){.cardHelp .tutorial{margin-inline:-10px;padding:10px}.studyFig>div{gap:2px}}
+.settings-menu{width:min(19rem,88vw);max-height:65dvh;overflow-y:auto;overscroll-behavior:contain;z-index:20}
+.offlineTools{border-top:1px solid var(--line);padding-top:12px;margin-top:14px;text-align:left}
+.offlineTools p,#offlineGate{font-size:.93rem;margin:6px 0 10px}
+.offlineTools p:empty{display:none}
+.offlineTools small{display:block;line-height:1.45;margin-top:10px}
+#downloadOffline{width:100%;min-height:44px}
+#offlineBadge{font-size:.87rem;font-weight:600;border:1px solid var(--line);padding:4px 8px;border-radius:8px}
+@media(max-width:450px){#nav{width:100%}.settings-menu{width:100%}}

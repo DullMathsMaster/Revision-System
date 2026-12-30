@@ -146,3 +146,16 @@ assert.equal(reader.data.entries.at(-1).end,650);
 assert.equal(writer.data.entries.at(-1).end,655);
 assert.equal(await writer.sync(),false);
 assert.equal(writer.issues.length,1);
+
+// An empty, newer remote response must never clear a previously synced diary.
+const safeClient=device();
+await safeClient.sync();
+await safeClient.edit(d=>tick(d,'while-away'));
+const beforeDrop=structuredClone(safeClient.data),originalCloud={...cloud};
+cloud.rev++;cloud.data='';
+assert.equal(await safeClient.sync(),false);
+assert.deepEqual(structuredClone(safeClient.data),beforeDrop);
+assert.equal(cloud.data,'');
+Object.assign(cloud,originalCloud);
+assert.equal(await safeClient.sync(),true);
+assert.ok((await safeClient.openVault(cloud.data)).readBlocks['while-away']);

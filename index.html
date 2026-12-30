@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>Revision diary</title><link rel="stylesheet" href="style.css?v=35"><script defer src="config.js?v=5"></script><script defer src="sync.js?v=33"></script><script defer src="views.js?v=31"></script><script defer src="lessons.js?v=1"></script><script defer src="app.js?v=36"></script></head><body>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#24583e"><meta name="apple-mobile-web-app-capable" content="yes"><title>Revision diary</title><link rel="stylesheet" href="style.css?v=36"><script defer src="config.js?v=5"></script><script defer src="sync.js?v=34"></script><script defer src="views.js?v=31"></script><script defer src="lessons.js?v=1"></script><script defer src="app.js?v=37"></script><script defer src="offline.js?v=1"></script></head><body>
 <header><div class="diary-status">
 <svg class="diary-icon" role="img" aria-label="Revision diary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v18m4-13h5m-5 4h5m-5 4h3"/></svg>
 <span id="sync" role="status"></span>
@@ -7,11 +7,18 @@
 </div><nav id="nav" hidden><button data-view="day">Quick entry</button><button id="dashboardTab" data-view="dashboard" hidden>Dashboard</button><details id="displaySettings" class="display-settings"><summary>Settings</summary><div class="settings-menu">
 <label for="theme">Theme</label><select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option><option value="black">Pure black</option><option value="colourful">Colourful</option><option value="paper">Warm paper</option><option value="hud">JARVIS HUD</option></select>
 <label for="fontSize">Font size</label><select id="fontSize"><option value="standard">Standard</option><option value="large">Large</option><option value="extra-large">Extra large</option></select>
+<section class="offlineTools" aria-label="Offline access">
+<strong>Offline access</strong>
+<p id="offlineState" role="status">Checking device…</p>
+<button type="button" id="downloadOffline">Download for offline use</button>
+<p id="offlineResult" role="status"></p>
+<small>On iPhone, use Safari’s Share menu to add this app to your Home Screen. Open it there and sync once on Wi-Fi. Keep site data until your changes sync.</small>
+</section>
 </div></details><button type="button" id="logout" class="icon-button" aria-label="Log out" title="Log out">
 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4v16h6m4-12 4 4-4 4m-5-4h9"/></svg>
 </button></nav></header>
-<main><section id="gate"><h1>Sign in</h1><form id="unlock"><label>Personal access key<input id="key" type="password" autocomplete="current-password" required></label><button class="primary" disabled>Open quick entry</button></form><a id="admin" rel="noreferrer">Open Google admin dashboard</a></section><section id="syncPanel" hidden aria-label="Diary sync">
-<small></small><button type="button" data-action="resolve" hidden>Review conflicts</button>
+<main><section id="gate"><h1>Sign in</h1><p id="offlineGate" hidden></p><form id="unlock"><label>Personal access key<input id="key" type="password" autocomplete="current-password" required></label><button class="primary" disabled>Open quick entry</button></form><a id="admin" rel="noreferrer">Open Google admin dashboard</a></section><section id="syncPanel" hidden aria-label="Diary sync">
+<small></small><span id="offlineBadge" role="status" hidden></span><button type="button" data-action="resolve" hidden>Review conflicts</button>
 <p role="status"></p>
 </section><section id="workspace" hidden></section><p role="status" id="status"></p></main>
 <dialog id="modal"><form id="dialogForm"><h2 id="dialogTitle"></h2><div id="fields"></div><div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Save</button></div></form></dialog></body></html>

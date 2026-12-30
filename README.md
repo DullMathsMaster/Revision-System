@@ -82,3 +82,15 @@ Use **Sync now** on the left of the navigation bar. The last sync time and Googl
 The diary combines compatible edits, including independent reading marks and changes to different fields. New card reviews are counted per browser. If two review schedules differ, choose the next review while keeping both counts. **Review conflicts** shows the saved Google and device values. The app checks the choices against both copies again before applying them. Timer or timeline conflicts can hold back a sync until reviewed.
 
 Allow sync to finish before closing the page or switching devices.
+
+## iPhone and offline access
+
+Open the Pages URL in Safari, choose Share → Add to Home Screen, enable Open as Web App and tap Add. Open the new icon on Wi-Fi. Enter your personal access key and let the first sync finish in that installation. In Settings select **Download for offline use**. Check for **Ready offline**, confirm your modules are present, then try closing and reopening with Airplane Mode on. Keep your key available. The Google admin link needs a connection.
+
+Offline edits go to the existing encrypted local diary. Open and unlock the same installation when connected and wait for **Synced** before switching devices. Compatible edits merge automatically. Use **Review conflicts** if both devices changed the same field. iOS can suspend an app in the background. Avoid removing the app, clearing website data or running out of storage while changes are pending.
+
+### Updating the offline release
+
+After editing public app assets, bump the relevant query versions in index.html. Run `node scripts/build-offline.mjs` and commit sw.js with the assets. The worker activates only after a full matching release downloads. It ignores the sync endpoint. The current page can keep running during an update. Reopen it to load the new interface.
+
+Run `node scripts/build-offline.mjs --check` and `node --test scripts/*.test.mjs`. The isolated browser checks use Python Playwright with Chrome or WebKit installed. Run `python scripts/offline.test.py` or `python scripts/offline.test.py --webkit`. They use a temporary diary and a local sync server.

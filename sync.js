@@ -118,8 +118,10 @@ function queueReadingSync(){
   if(syncMessage!=='Sync conflict')syncStatus('Syncing…');
 }
 function syncStatus(text){
+  if(navigator.onLine===false)text='Offline · saved on device';
   if(readingSync&&text==='Synced')text='Syncing…';
   syncMessage=text;paintSync();
+  if(typeof showOfflineState==='function')showOfflineState();
   const reading=document.querySelector('#readingSync');
   if(reading)reading.textContent=text;
   const status=document.querySelector('#sync');
@@ -180,7 +182,7 @@ function paintSync(){
   box.querySelector('[data-action="resolve"]').textContent='Review conflicts ('+pendingConflicts.length+')';
   const retry=document.querySelector('#syncNow');
   retry.hidden=!data;
-  retry.disabled=syncMessage==='Syncing…';
+  retry.disabled=navigator.onLine===false||syncMessage==='Syncing…';
   box.querySelector('p').textContent=syncProblem;
 }
 function completeSync(state,rev){
@@ -201,10 +203,14 @@ async function syncOnce(resolution){
     completeSync(state,state.rev);return;
   }
   const remote=await rpc('read');
+  // An incomplete or rolled-back response is never a request to erase
+  // the last shared diary. Keep the local edits queued for a complete read.
+  if(!Number.isSafeInteger(remote.rev)||remote.rev<0||remote.rev<savedBase?.rev||
+      (remote.rev>0&&!remote.data))throw Error('Incomplete cloud diary.');
   const right=remote.data?await openVault(remote.data):fresh();
   const base=savedBase?.raw?await openVault(savedBase.raw):fresh();
   const latest=localStorage.getItem(storage);
-  const left=latest?await openVault(latest):fresh();
+  const left=latest?await openVault(latest):base;
   const plan={...resolution};
   let merged,here,common,unresolved;
   try{
@@ -270,6 +276,11 @@ async function syncOnce(resolution){
 function synchronize(resolution){
   if(!data)return;
   clearTimeout(readingSync);readingSync=null;
+  if(navigator.onLine===false){
+    if(!pendingConflicts.length)syncProblem='';
+    syncStatus('Offline · saved on device');
+    return Promise.resolve(false);
+  }
   if(inFlight){
     if(resolution)return inFlight.then(()=>synchronize(resolution));
     needsSync=true;return inFlight;
@@ -321,6 +332,8 @@ function reviewConflicts(){
   });
   $('#dialogForm .primary').textContent='Apply choices';
 }
+window.addEventListener('offline',()=>{if(data)void synchronize()});
 window.addEventListener('online',()=>synchronize());
+window.addEventListener('pageshow',event=>{if(event.persisted&&data)void synchronize()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden||readingSync)synchronize()});
-setInterval(()=>{if(!document.hidden&&!inFlight)synchronize()},30000);
+setInterval(()=>{if(navigator.onLine!==false&&!document.hidden&&!inFlight)synchronize()},30000);
